@@ -23,7 +23,7 @@ class FakeAdapter:
         pass
 
 
-def test_worker_generates_t0():
+def test_worker_generates_t0(tmp_path):
     config = TournamentConfig(
         tournament_id="test-event",
         section="open",
@@ -33,6 +33,7 @@ def test_worker_generates_t0():
     worker = RealtimeChessWorker(
         config,
         FakeAdapter(),
+        db_path=tmp_path / "worker.db",
     )
 
     result = worker.poll_round(1)

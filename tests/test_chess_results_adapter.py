@@ -21,8 +21,15 @@ def test_completed_team_round_has_games():
         adapter.close()
 
 
-def test_unpublished_olympiad_round_returns_empty():
+def test_unpublished_round_returns_empty(monkeypatch):
+    from unittest.mock import Mock
+
     adapter = ChessResultsAdapter("1469895")
+    # A real unpublished round eventually gains pairings. Freeze the pre-publication state.
+    response = Mock(text="""<h2>Board Pairings</h2><table>
+        <tr><th>Bo.</th><th>White</th><th>Result</th><th>Black</th></tr>
+        <tr><td colspan="4">Pairings not yet published</td></tr></table>""")
+    monkeypatch.setattr(adapter.session, "get", Mock(return_value=response))
 
     try:
         events = adapter.fetch_events(1)

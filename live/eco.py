@@ -53,7 +53,18 @@ def historical_opening_familiarity(
           AND c.opening = ?
         ORDER BY b.date ASC
     """
-    df = pd.read_sql(q, conn, params=[str(as_of_date), eco])
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    df = (pd.read_sql(q, conn, params=[str(as_of_date), eco])
+          if {"baseline_features","chess_games"} <= tables else pd.DataFrame())
+    if "live_samples" in tables:
+        live = pd.read_sql("""
+            SELECT json_extract(inputs,'$.white') AS white,json_extract(inputs,'$.black') AS black,
+                   CASE actual_outcome WHEN 'white' THEN 1 WHEN 'black' THEN -1 ELSE 0 END AS target_result
+            FROM live_samples JOIN predictions_ledger USING(event_id,model_version_id)
+            WHERE stage='T1' AND resolved_at IS NOT NULL AND game_date < ?
+            AND json_extract(inputs,'$.eco')=?
+        """,conn,params=[str(as_of_date),eco])
+        df = pd.concat([df,live],ignore_index=True)
     conn.close()
 
     def player_mean(player: str) -> float:

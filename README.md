@@ -1,5 +1,7 @@
 # Blunder Buffer
 
+[Run the tournament dashboard and live monitor](TOURNAMENT.md) · [Example live ledger snapshot](Cracovia-R5-live.md)
+
 **A self-improving, auditable probabilistic forecasting engine for chess — built to learn from its mistakes without blindly replacing a reliable model.**
 
 Blunder Buffer began as a historical chess prediction project and is evolving into a **real-time, tournament-aware forecasting system**.
@@ -402,7 +404,7 @@ This is especially important for Swiss tournaments such as the Chess Olympiad.
 
 ## MVP: Standings Prediction
 
-The first tournament-level MVP is **not full simulation**.
+The individual Swiss dashboard projects standings from published boards and simulated future rounds.
 
 The goal is:
 
@@ -439,9 +441,9 @@ The system should eventually answer:
 
 ### Full tournament simulation
 
-Full Monte Carlo tournament simulation is a **later capability**, not the initial standings MVP.
+The individual Swiss simulator samples game outcomes and estimates unpublished pairings. Team match simulation remains a future capability.
 
-Once the standings forecaster is reliable, simulation can repeatedly sample future game/team outcomes:
+The simulator uses the following workflow.
 
 ```text
 Current State
@@ -774,22 +776,22 @@ The next stage adds opening-conditioned T1 predictions when a reliable live move
 - [x] Persistent ledger integration
 - [x] Worker restart/recovery
 - [x] Result resolution
-- [ ] Live move/ECO adapter
-- [ ] T1 worker integration
-- [ ] End-to-end live tournament test
+- [x] Live move/ECO adapter
+- [x] T1 worker integration
+- [x] End-to-end live tournament test
 
 ## Phase 4 — Tournament intelligence
 
-- [ ] Current standings ingestion
-- [ ] Game-level remaining-round forecast
-- [ ] Expected final standings
-- [ ] Position/top-N probabilities
+- [x] Current standings ingestion
+- [x] Game-level remaining-round forecast
+- [x] Expected final standings
+- [x] Position/top-N probabilities
 - [ ] Board-point / match-point forecasting
-- [ ] Full Monte Carlo tournament simulation
+- [x] Monte Carlo simulation for individual Swiss tournaments
 
 ## Phase 5 — Product layer
 
-- [ ] Streamlit live dashboard
+- [x] Local live dashboard with integrated monitoring
 - [ ] Calibration dashboard
 - [ ] Prediction history
 - [ ] Surprise/anomaly views
@@ -800,7 +802,7 @@ The next stage adds opening-conditioned T1 predictions when a reliable live move
 - [ ] Scheduled retraining
 - [ ] Automated challenger generation
 - [ ] Automated holdout evaluation
-- [ ] Controlled model deployment
+- [x] Controlled model deployment
 - [ ] Continuous monitoring
 - [ ] Cross-tournament validation
 

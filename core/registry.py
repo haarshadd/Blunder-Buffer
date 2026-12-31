@@ -76,11 +76,24 @@ def get_champion(db_path, sport, layer):
         return None
     return {'model_version_id': row[0], 'metrics': json.loads(row[1]), 'promoted_at': row[2]}
 
-def promote_model(db_path, model_version_id, sport, layer):
+def promote_model(db_path, model_version_id, sport, layer, *, expected=...):
     """Promotes a challenger to champion, demoting the previous champion safely."""
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
+    cursor.execute("BEGIN IMMEDIATE")
+    current = cursor.execute("""SELECT model_version_id FROM model_registry
+                             WHERE sport=? AND layer=? AND is_champion=1""",(sport,layer)).fetchone()
+    if expected is not ... and (current[0] if current else None) != expected:
+        conn.close()
+        raise ValueError("Champion changed while evaluating the challenger")
+    if layer in ("pregame", "opening"):
+        try:
+            model_path(model_version_id)
+        except Exception:
+            conn.close()
+            raise
+
     # Safety Check: Verify model actually belongs to this sport/layer lineage
     cursor.execute('SELECT sport, layer FROM model_registry WHERE model_version_id = ?', (model_version_id,))
     row = cursor.fetchone()
@@ -126,3 +139,30 @@ def get_model_history(db_path, sport, layer):
         row['metrics_json'] = json.loads(row['metrics_json'])
     conn.close()
     return rows
+
+def active_model(db_path, layer):
+    """Keep deployable T0 and T1 lineages separate from legacy meta experiments."""
+    from pathlib import Path
+    defaults = {
+        "pregame": ("pregame_meta_wd_v1", "meta_learner_pregame_wide_deep.pkl"),
+        "opening": ("opening_meta_v1", "meta_learner_wide_deep.pkl"),
+    }
+    init_registry(db_path)
+    root = Path(__file__).resolve().parents[1] / "saved_models"
+    champion = get_champion(db_path, "chess", layer)
+    if champion is None:
+        version, filename = defaults[layer]
+        return version, root / filename
+    version = champion["model_version_id"]
+    return version, model_path(version)
+
+
+def model_path(version):
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "saved_models"
+    if not version.replace("_","").replace("-","").isalnum():
+        raise ValueError("Invalid champion model ID")
+    path = root / (version + ".pkl")
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing champion artifact {path}")
+    return path

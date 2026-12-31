@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime,timezone
 
 from core.ledger import init_ledger
 from live.events import ChessGameEvent
@@ -13,7 +14,7 @@ class FakeAdapter:
     def fetch_events(self, round_number):
         self.poll_count += 1
 
-        result = None if self.poll_count == 1 else "white"
+        result = None if self.poll_count < 4 else "white"
 
         return [
             ChessGameEvent(
@@ -23,6 +24,9 @@ class FakeAdapter:
                 board=1,
                 white="Carlsen, Magnus",
                 black="Caruana, Fabiano",
+                eco={2:"C00",3:"C02"}.get(self.poll_count),
+                white_rating=2860,
+                scheduled_time=datetime(2026,9,11,tzinfo=timezone.utc),
                 result=result,
                 source="test",
             )
@@ -32,7 +36,7 @@ class FakeAdapter:
         pass
 
 
-def test_worker_resolves_finished_event_after_state_restart(tmp_path, monkeypatch):
+def test_worker_resolves_finished_event_after_state_restart(tmp_path):
     db_path = str(tmp_path / "test.db")
 
     init_ledger(db_path)
@@ -82,9 +86,6 @@ def test_worker_resolves_finished_event_after_state_restart(tmp_path, monkeypatc
     conn.commit()
     conn.close()
 
-    import workers.realtime_chess as worker_module
-
-    monkeypatch.setattr(worker_module, "DB_PATH", db_path)
 
     config = TournamentConfig(
         tournament_id="recovery-test",
@@ -93,38 +94,39 @@ def test_worker_resolves_finished_event_after_state_restart(tmp_path, monkeypatc
     )
 
     adapter = FakeAdapter()
-    worker = RealtimeChessWorker(config, adapter)
+    worker = RealtimeChessWorker(config, adapter, db_path)
 
     # First poll: game has not finished, so T0 is generated.
     first = worker.poll_round(1)
     assert len(first["new"]) == 1
     assert first["new"][0].has_result is False
 
-    # Simulate worker restart by creating a new worker with fresh state.
-    restarted_worker = RealtimeChessWorker(config, adapter)
-
-    # Second poll: game is now finished and should resolve the existing T0.
-    second = restarted_worker.poll_round(1)
-
-    assert len(second["new"]) == 1
-    assert second["new"][0].has_result is True
-
+    opening = worker.poll_round(1)
+    assert opening["changed"][0].eco == "C00"
+    restarted = RealtimeChessWorker(config, adapter, db_path)
+    restarted.poll_round(1)  # revised ECO must not replace the first T1
+    second = RealtimeChessWorker(config, adapter, db_path).poll_round(1)
+    assert second["finished"][0].result == "white"
+    key = first["new"][0].event_id
     conn = sqlite3.connect(db_path)
-    row = conn.execute(
-        """
-        SELECT actual_outcome, surprise_score
-        FROM predictions_ledger
-        WHERE event_id = ?
-          AND model_version_id = ?
-        """,
-        (
-            second["new"][0].event_id,
-            "pregame_meta_wd_v1",
-        ),
-    ).fetchone()
+    query = """SELECT event_id,actual_outcome,surprise_score,resolved_at
+               FROM predictions_ledger ORDER BY id"""
+    original = conn.execute(query).fetchall()
+    assert [r[0] for r in original] == [key,key+":t1:C00"]
+    assert all(r[1]=="white" and r[2]>=0 and r[3] for r in original)
+    from core.ledger import resolve_prediction
+    assert resolve_prediction(db_path,key,"pregame_meta_wd_v1","black") is None
+    RealtimeChessWorker(config, adapter, db_path).poll_round(1)
+    assert conn.execute(query).fetchall() == original
     conn.close()
 
-    assert row is not None
-    assert row[0] == "white"
-    assert row[1] is not None
-    assert row[1] >= 0
+    from core.replay_buffer import build_training_batch
+    from train_meta import fetch_features_for_batch
+    for version in ("pregame_meta_wd_v1","opening_meta_v1"):
+        batch = build_training_batch(db_path,"chess",version,10,"2000","1990")
+        assert len(batch) == 1
+        frame = fetch_features_for_batch(batch,db_path)
+        assert len(frame) == 1
+        assert frame.iloc[0].target_result == 2
+        assert frame.iloc[0].elo_diff == 70
+        assert ("eco_oof_prob_white" in frame) == (version=="opening_meta_v1")

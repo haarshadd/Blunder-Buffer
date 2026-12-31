@@ -4,9 +4,11 @@ This is intentionally conservative: if player history is unavailable, it uses
 neutral values instead of fabricating a rating/form signal.
 """
 from __future__ import annotations
+from datetime import date
+from contextlib import closing
+from itertools import takewhile
 import os, sqlite3
 import numpy as np
-import pandas as pd
 import pickle
 
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -14,108 +16,120 @@ DB_PATH=os.path.join(ROOT,'data','omni_pundit.db')
 BASE_MODEL=os.path.join(ROOT,'saved_models','baseline_expert.pkl')
 MOM_MODEL=os.path.join(ROOT,'saved_models','momentum_expert_xgb.pkl')
 
-def _key(s):
-    return str(s or "").replace(" ", "").strip().lower()
+def _key(name):
+    return name.replace(" ", "").casefold()
 
 
-def _surname(player):
-    value = str(player or "").strip()
-    return value.split(",", 1)[0].strip().lower()
+def _matches(player, name):
+    surname, _, given = _key(player).partition(",")
+    other, _, initials = _key(name).partition(",")
+    return surname == other and (not given or not initials or
+                                 given.startswith(initials) or initials.startswith(given))
 
 
-def _latest(conn, player, date):
-    surname = _surname(player)
+def history(db_path, white, black, cutoff, *, roster=None):
+    """Only use completed games from earlier days. Dates lack round ordering."""
+    with closing(sqlite3.connect(db_path)) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        rows = []
+        if "baseline_features" in tables:
+            import json
+            surnames = list({p.split(",")[0].strip().lower() for p in (roster or [white,black])})
+            rows = conn.execute("""
+                WITH names AS (SELECT value FROM json_each(?))
+                SELECT date,white,black,white_elo,black_elo,target_result
+                FROM baseline_features WHERE date < ? AND target_result IS NOT NULL AND (
+                  lower(trim(substr(white,1,instr(white||',',',')-1))) IN names OR
+                  lower(trim(substr(black,1,instr(black||',',',')-1))) IN names)
+                ORDER BY date,game_id
+            """, (json.dumps(surnames),cutoff)).fetchall()
+        if "live_samples" in tables:
+            rows.extend(conn.execute("""
+                SELECT game_date,json_extract(inputs,'$.white'),json_extract(inputs,'$.black'),
+                       json_extract(inputs,'$.features.white_elo'),json_extract(inputs,'$.features.black_elo'),
+                       CASE actual_outcome WHEN 'white' THEN 1 WHEN 'black' THEN -1 ELSE 0 END
+                FROM live_samples JOIN predictions_ledger USING(event_id,model_version_id)
+                WHERE stage='T0' AND resolved_at IS NOT NULL AND game_date < ?
+            """, (cutoff,)))
+    return sorted(rows, key=lambda row: row[0])
 
-    q = """
-        SELECT white, black, white_elo, black_elo, date
-        FROM baseline_features
-        WHERE date < ?
-          AND (
-              lower(trim(white)) LIKE ?
-              OR lower(trim(black)) LIKE ?
-          )
-        ORDER BY date DESC
-    """
 
-    pattern = surname + ",%"
-    rows = conn.execute(q, [date, pattern, pattern]).fetchall()
+def player_history(rows, player):
+    games = []
+    for day,w,b,we,be,y in rows:
+        if _matches(player,w):
+            games.append((day, 'white', we, be, y))
+        elif _matches(player,b):
+            games.append((day, 'black', be, we, -y))
+    return games
 
-    for r in rows:
-        if _surname(r[0]) == surname:
-            return float(r[2]) if r[2] is not None else np.nan
 
-        if _surname(r[1]) == surname:
-            return float(r[3]) if r[3] is not None else np.nan
+def context(games, cutoff):
+    ages = [(date.fromisoformat(cutoff)-date.fromisoformat(g[0][:10])).days for g in games]
+    rest = min(90, ages[-1]) if ages else 30
+    fatigue = sum(age < 7 for age in ages)
+    tilt = sum(1 for _ in takewhile(lambda g:g[4] == -1, reversed(games)))
+    draws = [g[4] == 0 for g in games[-10:] if g[1] == "black"]
+    return rest, fatigue, tilt, sum(draws)/len(draws) if draws else 0.
 
-    return np.nan
 
-def baseline_probs(white,black,date,db_path=DB_PATH):
-    art=pickle.load(open(BASE_MODEL,'rb'))
-    model,scaler=art['model'],art['scaler']
-    conn=sqlite3.connect(db_path)
-    we,be=_latest(conn,white,date),_latest(conn,black,date)
-    wh=bh=d=0
-    wk = _surname(white)
-    bk = _surname(black)
-    rows = conn.execute(
-    """
-    SELECT white, black, target_result
-    FROM baseline_features
-    WHERE date < ?
-      AND (
-          (
-              lower(trim(white)) LIKE ?
-              AND lower(trim(black)) LIKE ?
-          )
-          OR
-          (
-              lower(trim(white)) LIKE ?
-              AND lower(trim(black)) LIKE ?
-          )
-      )
-    """,
-    [date, wk + ",%", bk + ",%", bk + ",%", wk + ",%"],
-).fetchall()
-    conn.close()
-    for rw, rb, y in rows:
-        wwin = (y == 1) if _surname(rw) == wk else (y == -1)
-        bwin = (y == -1) if _surname(rw) == wk else (y == 1)
-        wh+=int(wwin); bh+=int(bwin); d+=int(y==0)
-    has=int(np.isfinite(we) and np.isfinite(be))
-    we=0 if not np.isfinite(we) else we; be=0 if not np.isfinite(be) else be
-    X=np.array([[we,be,we-be,has,wh,bh,d]],dtype=float)
-    p=model.predict_proba(scaler.transform(X))[0]
-    return dict(zip(['black','draw','white'],map(float,p)))
+def build_pregame_features(white, black, as_of_date, db_path=DB_PATH, *,
+                           white_rating=None, black_rating=None, scheduled_time=None):
+    cutoff = (scheduled_time.date().isoformat() if scheduled_time else str(as_of_date)[:10])
+    rows = history(db_path, white, black, cutoff)
+    return pair_features(white,black,cutoff,white_rating,black_rating,rows)
 
-def baseline_and_momentum(white,black,date,db_path=DB_PATH):
-    base=baseline_probs(white,black,date,db_path)
-    # Momentum artifact needs four residual features. Compute historical player
-    # timelines up to the cutoff exactly from stored baseline_features.
-    conn=sqlite3.connect(db_path)
-    df=pd.read_sql("SELECT date,white,black,white_elo,black_elo,target_result FROM baseline_features WHERE date < ? ORDER BY date ASC",conn,params=[date])
-    conn.close()
-    df['date']=pd.to_datetime(df['date'])
-    rows=[]
-    for r in df.itertuples(index=False):
-        rows += [(_key(r.white),'white',r.date,r.white_elo,r.black_elo,1.0 if r.target_result==1 else .5 if r.target_result==0 else 0.0),(_key(r.black),'black',r.date,r.black_elo,r.white_elo,1.0 if r.target_result==-1 else .5 if r.target_result==0 else 0.0)]
-    pdf=pd.DataFrame(rows,columns=['player','color','date','own','opp','score']).sort_values(['player','date'])
-    pdf['expected']=1/(1+10**(-(pdf['own']-pdf['opp'])/400))
-    pdf['resid']=pdf['score']-pdf['expected']
-    pdf['past']=pdf.groupby('player')['resid'].shift(1)
-    pdf['roll']=pdf.groupby('player')['past'].rolling(10,min_periods=1).mean().reset_index(0,drop=True)
-    pdf['vol']=pdf.groupby('player')['past'].rolling(10,min_periods=1).std().reset_index(0,drop=True).fillna(0)
-    pdf['past_elo']=pdf.groupby('player')['own'].shift(1)
-    pdf['elo10']=pdf.groupby('player')['past_elo'].shift(9)
-    pdf['trend']=pdf['own']-pdf['elo10']
-    pdf['cpast']=pdf.groupby(['player','color'])['resid'].shift(1)
-    pdf['cform']=pdf.groupby(['player','color'])['cpast'].rolling(5,min_periods=1).mean().reset_index([0,1],drop=True).fillna(0)
-    def get(player,color):
-        z=pdf[(pdf.player==_key(player))&(pdf.color==color)]
-        if z.empty: return [0,0,0,0]
-        q=z.iloc[-1]
-        return [q.roll if pd.notna(q.roll) else 0,q.trend if pd.notna(q.trend) else 0,q.vol if pd.notna(q.vol) else 0,q.cform if pd.notna(q.cform) else 0]
-    w=get(white,'white'); b=get(black,'black')
-    X=np.array([[w[0]-b[0],w[1]-b[1],w[2]-b[2],w[3]-b[3]]])
-    art=pickle.load(open(MOM_MODEL,'rb'))
-    p=art['model'].predict_proba(X)[0]
-    return base,dict(zip(['black','draw','white'],map(float,p))),{}
+
+def pair_features(white,black,cutoff,white_rating,black_rating,rows):
+    wg, bg = player_history(rows,white), player_history(rows,black)
+    def rating(value, games):
+        return value or next((g[2] for g in reversed(games) if g[2]), 0)
+    we, be = rating(white_rating,wg), rating(black_rating,bg)
+    wr,wf,wt,_ = context(wg,cutoff)
+    br,bf,bt,draw = context(bg,cutoff)
+    h2h = []
+    for _,w,b,_,_,y in rows:
+        if _matches(white,w) and _matches(black,b):
+            h2h.append(y)
+        elif _matches(white,b) and _matches(black,w):
+            h2h.append(-y)
+    return dict(white_elo=we, black_elo=be, has_elo=int(bool(we and be)),
+                elo_diff=we-be if we and be else 0,
+                white_historical_wins=h2h.count(1), black_historical_wins=h2h.count(-1),
+                historical_draws=h2h.count(0), rest_diff=wr-br, fatigue_diff=wf-bf,
+                tilt_diff=wt-bt, black_draw_rate_10=draw)
+
+
+def baseline_probs(white,black,date,db_path=DB_PATH,features=None):
+    f = features or build_pregame_features(white,black,date,db_path)
+    cols = ["white_elo","black_elo","elo_diff","has_elo","white_historical_wins",
+            "black_historical_wins","historical_draws"]
+    with open(BASE_MODEL,"rb") as handle:
+        art = pickle.load(handle)
+    X = np.array([[f[k] for k in cols]],dtype=float)
+    p = art["model"].predict_proba(art["scaler"].transform(X))[0]
+    return dict(zip(["black","draw","white"],map(float,p)))
+
+
+def momentum(games,color,rating):
+    rated = [g for g in games if g[2] and g[3]]
+    def residual(g):
+        return (1+g[4])/2 - 1/(1+10**((g[3]-g[2])/400))
+    recent = [residual(g) for g in rated[-10:]]
+    same = [residual(g) for g in rated if g[1]==color][-5:]
+    return np.array([np.mean(recent) if recent else 0,
+                     rating-rated[-10][2] if rating and len(rated)>=10 else 0,
+                     np.std(recent,ddof=1) if len(recent)>1 else 0,
+                     np.mean(same) if same else 0])
+
+
+def baseline_and_momentum(white,black,date,db_path=DB_PATH,features=None):
+    f = features or build_pregame_features(white,black,date,db_path)
+    base = baseline_probs(white,black,date,db_path,f)
+    rows = history(db_path,white,black,date)
+    w = momentum(player_history(rows,white),"white",f["white_elo"])
+    b = momentum(player_history(rows,black),"black",f["black_elo"])
+    with open(MOM_MODEL,"rb") as handle:
+        art = pickle.load(handle)
+    p = art["model"].predict_proba(np.array([w-b]))[0]
+    return base,dict(zip(["black","draw","white"],map(float,p))),{}

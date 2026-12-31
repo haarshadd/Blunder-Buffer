@@ -75,10 +75,14 @@ class ChessGameEvent:
     source: str = "unknown"
     source_url: Optional[str] = None
 
+    source_game_id: Optional[str] = None
     moves: tuple[str, ...] = field(default_factory=tuple)
 
     @property
     def event_id(self) -> str:
+        if self.source_game_id:
+            return (f"{self.tournament_id}:{self.section}:r{self.round_number}:"
+                    f"{self.source}:{self.source_game_id}")
         return make_event_id(
             self.tournament_id,
             self.section,

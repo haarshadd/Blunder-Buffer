@@ -1,0 +1,1 @@
+from .worker_recovery import test_worker_resolves_finished_event_after_state_restart

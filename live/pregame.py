@@ -45,6 +45,8 @@ def predict(wide_values: list[float], deep_probs: list[float], path: str = MODEL
     model.load_state_dict(artifact["model_state_dict"])
     model.eval()
     scaler = artifact["wide_scaler"]
+    if isinstance(wide_values, dict):
+        wide_values = [wide_values[col] for col in artifact["wide_cols"]]
     wide = scaler.transform([wide_values])
     deep = np.asarray([deep_probs], dtype=np.float32)
     with torch.no_grad():

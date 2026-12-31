@@ -19,8 +19,11 @@ class WideAndDeepContext(nn.Module):
     def forward(self,w,d): return self.combine(torch.cat((self.deep_path(d),w),1))
 
 def predict_opening_meta(wide_values, deep_probs, path=MODEL_PATH):
-    art=pickle.load(open(path,'rb'))
+    with open(path,'rb') as handle:
+        art = pickle.load(handle)
     deep_cols=art['deep_cols']; wide_cols=art['wide_cols']
+    if isinstance(wide_values, dict):
+        wide_values = [wide_values[col] for col in wide_cols]
     if len(deep_probs)!=len(deep_cols):
         raise ValueError(f'Opening meta expects {len(deep_cols)} expert probabilities, got {len(deep_probs)}')
     if len(wide_values)!=len(wide_cols):

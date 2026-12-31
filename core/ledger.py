@@ -52,16 +52,25 @@ def init_ledger(db_path):
             UNIQUE(event_id, model_version_id)
         )
     ''')
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_ledger_event ON predictions_ledger(sport,event_id)")
     # Indexes for the read patterns the replay buffer / orchestrator will
     # actually use: filtering by sport+resolved state, and sorting by
     # surprise for the prioritized replay slice.
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_ledger_sport_resolved ON predictions_ledger(sport, resolved_at)')
     cursor.execute('CREATE INDEX IF NOT EXISTS idx_ledger_surprise ON predictions_ledger(surprise_score)')
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS live_samples (
+            event_id TEXT PRIMARY KEY, game_id TEXT NOT NULL,
+            stage TEXT NOT NULL, model_version_id TEXT NOT NULL,
+            game_date TEXT NOT NULL, inputs TEXT NOT NULL,
+            UNIQUE(game_id, stage)
+        )
+    """)
     conn.commit()
     conn.close()
 
 
-def log_prediction(db_path, event_id, sport, model_version_id, class_labels, predicted_probs, predicted_at=None):
+def log_prediction(db_path, event_id, sport, model_version_id, class_labels, predicted_probs, predicted_at=None, *, snapshot=None):
     """Logs a prediction BEFORE the outcome is known. Call this at the
     moment any model makes a call, whether live or during a backtest run.
 
@@ -88,9 +97,18 @@ def log_prediction(db_path, event_id, sport, model_version_id, class_labels, pre
             VALUES (?, ?, ?, ?, ?, ?)
         ''', (event_id, sport, model_version_id, json.dumps(class_labels), json.dumps(predicted_probs),
               predicted_at or _now_iso()))
+        if snapshot is not None:
+            cursor.execute("""
+                INSERT INTO live_samples
+                (event_id, game_id, stage, model_version_id, game_date, inputs)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (event_id, snapshot["game_id"], snapshot["stage"], model_version_id,
+                  snapshot["date"], json.dumps(snapshot, allow_nan=False)))
         conn.commit()
         return True
-    except sqlite3.IntegrityError:
+    except sqlite3.IntegrityError as error:
+        if error.sqlite_errorcode not in (sqlite3.SQLITE_CONSTRAINT_UNIQUE,sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY):
+            raise
         # Already logged for this event_id + model_version_id - not an
         # error, just a no-op, so re-running a pipeline step is always safe.
         return False
@@ -112,12 +130,12 @@ def resolve_prediction(db_path, event_id, model_version_id, actual_outcome):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     cursor.execute('''
-        SELECT class_labels, predicted_probs FROM predictions_ledger
+        SELECT class_labels, predicted_probs, resolved_at FROM predictions_ledger
         WHERE event_id = ? AND model_version_id = ?
     ''', (event_id, model_version_id))
     row = cursor.fetchone()
 
-    if row is None:
+    if row is None or row[2] is not None:
         conn.close()
         return None
 
@@ -137,11 +155,11 @@ def resolve_prediction(db_path, event_id, model_version_id, actual_outcome):
     cursor.execute('''
         UPDATE predictions_ledger
         SET actual_outcome = ?, surprise_score = ?, resolved_at = ?
-        WHERE event_id = ? AND model_version_id = ?
+        WHERE event_id = ? AND model_version_id = ? AND resolved_at IS NULL
     ''', (actual_outcome, surprise, _now_iso(), event_id, model_version_id))
     conn.commit()
     conn.close()
-    return surprise
+    return surprise if cursor.rowcount else None
 
 
 # ============================================================

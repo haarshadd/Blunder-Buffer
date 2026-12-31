@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+SOURCES = ('chess_results', 'lichess_broadcast')
+
 
 @dataclass(frozen=True)
 class TournamentConfig:
@@ -20,9 +22,7 @@ class TournamentConfig:
     start_round: int | None = None
     end_round: int | None = None
 
-    # Prediction integration will be enabled after the event layer
-    # is verified.
-    predict_pregame: bool = False
+    predict_pregame: bool = True
 
     def rounds(self) -> list[int] | None:
         if self.start_round is None:
