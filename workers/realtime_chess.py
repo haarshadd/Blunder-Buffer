@@ -193,7 +193,8 @@ class RealtimeChessWorker:
         args = dict(white=event.white, black=event.black, event_id=key, db_path=self.db_path,
                     as_of_date=datetime.now(timezone.utc).date().isoformat(),
                     scheduled_time=event.scheduled_time, white_rating=event.white_rating,
-                    black_rating=event.black_rating)
+                    black_rating=event.black_rating, white_fide_id=event.white_fide_id,
+                    black_fide_id=event.black_fide_id, use_fide=event.source=="lichess_broadcast")
         if self.config.predict_pregame and not any(row[0] == key for row in rows):
             print("  T0", stage0(**args)["probabilities"])
         if event.eco and not any(row[0].startswith(prefix) for row in rows):

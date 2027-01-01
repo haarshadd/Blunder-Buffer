@@ -1,4 +1,5 @@
 """Public board forecasts. No private model, history or ledger access."""
+from collections import Counter
 from datetime import datetime, timezone
 import re
 import time
@@ -7,6 +8,7 @@ import numpy as np
 import requests
 
 from live.tournament import simulate
+from live.fide import normalize
 
 RESULTS = {"1-0": "white", "0-1": "black", "½-½": "draw", "1/2-1/2": "draw"}
 RUNS = 2000
@@ -43,16 +45,64 @@ def boards(games, previous):
         key = game["id"]
         old = saved.get((key, white, black), {})
         w, b = map(rating, players)
+        wf, bf = (normalize(player.get("fideId")) for player in players)
+        if wf == bf and wf:
+            continue
+        if any(new and old.get(k) and old[k] != new for k,new in (("wf",wf),("bf",bf))):
+            old = {}
         result = RESULTS.get(status) or old.get("result")
         # Never generate a new forecast for an already decided board.
         p = old.get("p") if result else elo(w, b)
+        locked = (old.get("method") in ("T0","Hybrid") and old.get("p")
+                  and (wf,bf,w,b) == (old.get("wf"),old.get("bf"),old["w"],old["b"]))
         if result and p:
             w, b = old["w"], old["b"]
-        output.append(dict(id=key, white=white, black=black, w=w, b=b, p=p, result=result))
+        if locked:
+            p = old["p"]
+        method = old.get("method","Elo") if result or locked else "Elo"
+        output.append(dict(id=key, white=white, black=black, w=w, b=b, p=p, result=result,
+                           wf=wf, bf=bf, method=method if p else None))
     return output
 
 
-def round_robin(ratings, games):
+def player_key(name, fid, rating):
+    # Missing IDs may key a public opponent, never a historical match.
+    return (normalize(fid) or "name:"+name) + "@" + str(rating)
+
+
+def lookup(pack, w, b):
+    entry = pack.get("forecasts",{}).get(w,{}).get(b)
+    if not entry:
+        return None
+    pw,pd,method = entry
+    if method not in ("Hybrid","T0") or not (0 <= pw <= 1 and 0 <= pd <= 1 and pw+pd <= 1+1e-10):
+        raise ValueError("Invalid public forecast")
+    return [max(0.,1-pw-pd),pd,pw],method
+
+
+def apply_pack(event, pack):
+    """Apply only to open boards and future simulations. Leave actual results intact."""
+    if not pack or pack.get("tournament") != event["id"] or not event.get("ready"):
+        return
+    as_of = datetime.fromisoformat(pack["asOf"]).timestamp()*1000
+    current = event["rounds"][-1]
+    start = event.get("start")
+    if not start or as_of <= start:
+        for g in current["boards"]:
+            if g["result"] or not g["w"] or not g["b"]:
+                continue
+            item = lookup(pack,player_key(g["white"],g.get("wf"),g["w"]),
+                          player_key(g["black"],g.get("bf"),g["b"]))
+            if item:
+                g["p"],g["method"] = item
+    event["asOf"] = pack["asOf"]
+    try:
+        event["projection"] = project(event["format"],event["rounds"],pack)
+    except ValueError:
+        event["projection"] = None
+
+
+def round_robin(ratings, games, matchup):
     """One game per pair. Unpublished colors are equally likely. Split tied firsts."""
     rng = np.random.default_rng(42)
     points = {name: np.zeros(RUNS) for name in ratings}
@@ -68,7 +118,7 @@ def round_robin(ratings, games):
                 p = g["p"]
             else:
                 w, k = a, b
-                p = (np.array(elo(ratings[a], ratings[b])) + elo(ratings[b], ratings[a])[::-1]) / 2
+                p = (np.array(matchup(a,b)) + matchup(b,a)[::-1]) / 2
             if g and g["result"]:
                 value = {"white": 1, "draw": .5, "black": 0}[g["result"]]
             else:
@@ -82,13 +132,13 @@ def round_robin(ratings, games):
             for i, name in enumerate(names)]
 
 
-def project(fmt, rounds):
+def project(fmt, rounds, pack=None):
     """Only project supported individual formats with consecutive, fully rated draws."""
     rr = re.fullmatch(r"(\d+)[ -]player round[- ]robin", fmt, re.I)
     swiss = re.fullmatch(r"(\d+)[ -]rounds? swiss", fmt, re.I)
     if not (rr or swiss):
         return
-    games, ratings = [], {}
+    games, ratings, identities = [], {}, {}
     for number, r in enumerate(rounds, 1):
         if r["number"] != number or not r["boards"] or r.get("partial"):
             return
@@ -98,23 +148,46 @@ def project(fmt, rounds):
                 return
             field.extend((g["white"], g["black"]))
             ratings.update({g["white"]: g["w"], g["black"]: g["b"]})
+            for side,color in (("white","w"),("black","b")):
+                fid = g.get(color+"f")
+                if fid and identities.get(g[side]) not in (None, fid):
+                    return
+                identities[g[side]] = fid
             games.append(dict(g, round_no=number, game_id=g["id"], probs=g["p"],
-                              stage="Elo", opening=None))
+                              stage=g.get("method","Elo"), opening=None))
         if len(set(field)) != len(field) or set(field) != set(ratings) or len(field) != 2*len(rounds[0]["boards"]):
             return
+    valid_ids = [fid for fid in identities.values() if fid]
+    if len(set(valid_ids)) != len(valid_ids):
+        return
+    keys = {name:player_key(name,identities[name],rating) for name,rating in ratings.items()}
+    methods = set()
+    def matchup(a,b):
+        item = lookup(pack,keys[a],keys[b]) if pack else None
+        if a != b:
+            methods.add(item[1] if item else "Elo")
+        return item[0] if item else elo(ratings[a],ratings[b])
+
     n = len(ratings)
     if rr and 2 <= n <= 40 and n == int(rr[1]):
-        players = round_robin(ratings, games)
+        players = round_robin(ratings, games, matchup)
         method = "Single round-robin · Unknown colors averaged · Ties for first split equally"
     elif swiss and len(rounds) <= int(swiss[1]) <= min(12, n-1) and n <= 140:
-        matrix = np.array([[elo(a, b) for b in ratings.values()] for a in ratings.values()])
+        matrix = np.array([[matchup(a, b) for b in ratings] for a in ratings])
         result = simulate(games, tuple(ratings), matrix, RUNS, int(swiss[1]), {}, ratings=ratings)
         players = [dict(name=p["name"], mean=p["mean"], win=p["win"]) for p in result["players"]]
         method = "Estimated Swiss draws · Broadcast field only · Tie-breaks BHC1, BH, SB"
     else:
         return
     if players:
-        return dict(method=method, runs=RUNS, rounds=n-1 if rr else int(swiss[1]),
+        coverage = Counter()
+        for a in keys.values():
+            for b in keys.values():
+                if a != b:
+                    entry = lookup(pack,a,b) if pack else None
+                    coverage[entry[1] if entry else "Elo"] += 1
+        return dict(method=method, sources=sorted(methods), coverage=dict(coverage),
+                    runs=RUNS, rounds=n-1 if rr else int(swiss[1]),
                     players=sorted(players, key=lambda p: (-p["win"], -p["mean"])))
 
 

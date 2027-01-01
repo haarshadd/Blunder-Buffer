@@ -19,8 +19,34 @@ the oldest attempts. Rate limits can reduce the batch. Deferred rounds show a
 queued status or the last check time. New forecasts appear
 on the first successful scheduled check after the pairing is visible there.
 
-Cracovia Group A uses an exported T0 forecast pack. Other broadcasts use an
-explicit rating-only estimate. Given the expected Elo score S for White with
+Cracovia Group A uses its original exported T0 forecast pack. New local
+broadcasts use the active pregame champion and match FIDE IDs to WhiteFideId
+and BlackFideId tags in historical PGNs. Only completed games from earlier
+days count. A missing ID never borrows a similar name. Resolved local T0
+snapshots with IDs also count, once per game. The opening expert uses
+matching ECO history for T1. Restart the worker after in-place PGN corrections.
+
+The pregame policy is provisional and has not been calibrated on holdout games.
+
+| History on the board | T0 weight | Elo weight |
+| --- | ---: | ---: |
+| Both players have at least 20 games | 100% | 0% |
+| Both have at least 5, with at least one under 20 | 50% | 50% |
+| One has at least 20 and the other fewer than 5 | 25% | 75% |
+| Other rated pairings | 0% | 100% |
+
+The public worker uses these estimates for published and hypothetical pairings
+when a matching local export exists. Generate it before the round starts with
+`python -m cloud.export --round-id gLCdCr71` (Gambit example). The local audit
+prints counts and dates. Only the file in `cloud/forecasts/` is for publication.
+It contains a tournament ID, timestamp, public player/rating keys, methods and
+rounded probabilities. The hosted job cannot run private models or discover
+new local histories. It defaults to Elo until an export is published for
+that roster. A changed rating or identity invalidates the corresponding forecast.
+Coverage counts both color assignments for each possible matchup. The open board
+counts describe the posted draw only. No hypothetical games enter the ledger.
+
+For Elo, given the expected score S for White with
 a 25-point color bonus, draw probability is 1.2 S (1-S). Subtract half the
 draw probability from S and 1-S for the White and Black win probabilities.
 These are heuristic assumptions, independent of titles, local history, time
@@ -36,8 +62,7 @@ broadcast, format change or missed earlier draw can leave only board forecasts.
 The hosted schedule cache keeps previous rounds while the event remains listed.
 
 Run `python -m cloud.export` **locally** with the trained models and project database
-to refresh the rounded White and draw probabilities for each ordered pair in this
-field. Review the resulting forecast JSON before committing. The build reads public
+to refresh the original Cracovia matchup probabilities. Review the resulting forecast JSON before committing. The build reads public
 inputs only and uses a temporary public standings cache. No model weights, historical
 feature tables, prediction ledger or credentials are required by the hosted worker.
 It recomputes projections with fixed matchup forecasts and new results. Run the

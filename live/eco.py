@@ -88,6 +88,7 @@ def predict_eco(
     as_of_date: str,
     db_path: str = DB_PATH,
     model_path: str = MODEL_PATH,
+    *, familiarity=None,
 ) -> Dict[str, float]:
     """Return ECO V3 probabilities conditioned on the observed ECO code."""
     artifact = load_eco_model(model_path)
@@ -95,7 +96,7 @@ def predict_eco(
     encoder = artifact["encoder"]
     scaler = artifact["scaler"]
 
-    w_fam, b_fam = historical_opening_familiarity(
+    w_fam, b_fam = familiarity or historical_opening_familiarity(
         white, black, eco, as_of_date, db_path=db_path
     )
     X_opening = encoder.transform(pd.DataFrame({"opening": [eco]}))

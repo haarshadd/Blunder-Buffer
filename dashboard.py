@@ -9,7 +9,8 @@ from urllib.parse import urlsplit, parse_qs
 
 from live.monitor import Monitor
 from live.schedule import upcoming
-from live.pairings import collect
+from live.pairings import collect, apply_pack
+from live.hybrid import make_pack
 from live.tournament import forecast, tournaments
 from live.features_live import DB_PATH
 
@@ -21,7 +22,15 @@ def refresh_pairings(server):
     while not server.stop.is_set():
         try:
             schedule=upcoming()
-            server.paired=collect(schedule,server.paired,server.tracked)
+            events=collect(schedule,server.paired,server.tracked)
+            for event in events.values():
+                if event.get("ready") and not event.get("stale"):
+                    try:
+                        pack,_=make_pack(server.db,event)
+                        apply_pack(event,pack)
+                    except Exception:
+                        logging.exception("Using public board estimates for %s",event["id"])
+            server.paired=events
         except Exception:
             logging.exception("Could not refresh public pairings")
         server.stop.wait(900)

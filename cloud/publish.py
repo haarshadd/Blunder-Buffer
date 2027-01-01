@@ -135,6 +135,11 @@ def publish():
         cache.write_text(json.dumps(dict(event=event,schedule=schedule),ensure_ascii=False),encoding="utf8")
     event["info"]["warnings"]=list(dict.fromkeys(event["info"]["warnings"]))
     paired=pairings.collect(schedule,(previous or {}).get("paired",{}),exclude={TOUR},limit=10)
+    for key,entry in paired.items():
+        file=Path("cloud/forecasts")/(key+".json")
+        if file.is_file():
+            pack=json.loads(file.read_text(encoding="utf8"))
+            pairings.apply_pack(entry,pack)
     print("Checked broadcasts",sum(not e.get("stale") for e in paired.values()),"of",len(paired),"published draws",sum(e["ready"] for e in paired.values()))
     write("schedule.json",dict(event=event,schedule=schedule,paired=paired))
     info=event["info"]

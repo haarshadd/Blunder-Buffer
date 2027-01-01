@@ -123,10 +123,11 @@ def momentum(games,color,rating):
                      np.mean(same) if same else 0])
 
 
-def baseline_and_momentum(white,black,date,db_path=DB_PATH,features=None):
+def baseline_and_momentum(white,black,date,db_path=DB_PATH,features=None,*,rows=None):
     f = features or build_pregame_features(white,black,date,db_path)
     base = baseline_probs(white,black,date,db_path,f)
-    rows = history(db_path,white,black,date)
+    if rows is None:
+        rows = history(db_path,white,black,date)
     w = momentum(player_history(rows,white),"white",f["white_elo"])
     b = momentum(player_history(rows,black),"black",f["black_elo"])
     with open(MOM_MODEL,"rb") as handle:

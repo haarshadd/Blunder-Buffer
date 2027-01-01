@@ -26,7 +26,7 @@ def load_games(db, tournament, section):
     with closing(sqlite3.connect(db)) as con:
         con.row_factory = sqlite3.Row
         rows = con.execute("""
-            SELECT g.*, coalesce(o.stage,p.stage) AS stage,
+            SELECT g.*, coalesce(o.stage,json_extract(p.inputs,'$.method'),p.stage) AS stage,
                    coalesce(l1.predicted_probs,l0.predicted_probs) AS probs,
                    coalesce(json_extract(o.inputs,'$.eco'),g.eco) AS opening
             FROM tournament_games g
@@ -48,9 +48,15 @@ def load_games(db, tournament, section):
 @lru_cache(maxsize=4)
 def matchup_matrix(db, names, ratings, day, model_path):
     """Batch-score every color assignment once, freezing form at the forecast date."""
+    rows = features.history(db,None,None,day,roster=names)
+    return score_rows(rows,names,ratings,day,model_path)[0]
+
+
+def score_rows(rows,names,ratings,day,model_path):
+    """Batch inference for either legacy name keys or strictly matched FIDE keys."""
     import torch
     from live.pregame import WideAndDeepContext
-    rows = features.history(db,None,None,day,roster=names)
+    counts = []
     by_surname = defaultdict(list)
     for row in rows:
         for surname in {p.split(",")[0].strip().casefold() for p in row[1:3]}:
@@ -59,6 +65,7 @@ def matchup_matrix(db, names, ratings, day, model_path):
     for name, rating in zip(names,ratings):
         history = by_surname[name.split(",")[0].strip().casefold()]
         games = features.player_history(history,name)
+        counts.append(len(games))
         elo = rating or next((g[2] for g in reversed(games) if g[2]),0)
         stats.append((elo,features.context(games,day),
                       features.momentum(games,"white",elo),features.momentum(games,"black",elo)))
@@ -97,7 +104,7 @@ def matchup_matrix(db, names, ratings, day, model_path):
     with torch.no_grad():
         x = torch.FloatTensor(meta["wide_scaler"].transform(wide))
         p = torch.softmax(net(x,torch.FloatTensor(deep)),1).numpy()
-    return p.reshape(len(names),len(names),3)
+    return p.reshape(len(names),len(names),3), counts
 
 
 def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None,export=None):
@@ -163,6 +170,9 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None,
             result=g["result"] or locks.get(key)
             u=rng.random(runs)
             p=np.asarray(g["probs"] if g["probs"] else probs[w,b],dtype=float)
+            if g["result"] and not np.isfinite(p).all():
+                p = np.zeros(3)
+                p[{"black":0,"draw":1,"white":2}[g["result"]]] = 1.
             if p.shape!=(3,) or not np.isfinite(p).all() or min(p)<0 or abs(sum(p)-1)>1e-4:
                 raise ValueError("Invalid model probabilities")
             value={"white":1,"draw":.5,"black":0}[result] if result else sample(p,u)
@@ -199,6 +209,8 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None,
         if bye is not None:
             results[r,row,bye]=1
             had_bye[row,bye]=True
+        if not np.isfinite(probs[w,b]).all():
+            raise ValueError("Missing ratings for a projected pairing")
         play(r,w,b,sample(probs[w,b],rng.random(w.shape)))
         points+=results[r]
         progressive+=points
@@ -233,7 +245,25 @@ def forecast(db,tournament,section,runs=2000,locks=None,rounds=None,export=None)
         raise ValueError("Up to 250 players supported")
     version,path = active_model(db,"pregame")
     updated = max(g["updated"] for g in games)
-    matrix = matchup_matrix(str(db),names,tuple(ratings.values()),updated[:10],str(path))
+    from live.fide import normalize
+    ids = {}
+    for g in games:
+        for color in ("white","black"):
+            fid = normalize(g.get(color+"_fide_id"))
+            if fid and ids.setdefault(g[color],fid) != fid:
+                raise ValueError("Conflicting FIDE IDs for a player")
+    if ids:
+        from live.hybrid import field_matrix
+        if len(set(ids.values())) != len(ids):
+            raise ValueError("Duplicate FIDE identity in standings")
+        keys = tuple(ids.get(n) for n in names)
+        matrix, methods, _, _ = field_matrix(str(db),keys,tuple(ratings.values()),updated[:10],str(path))
+        for g in games:
+            if not g["result"] and not g["probs"]:
+                g["stage"] = methods[names.index(g["white"]),names.index(g["black"])]
+        version += " with FIDE history and Elo fallback"
+    else:
+        matrix = matchup_matrix(str(db),names,tuple(ratings.values()),updated[:10],str(path))
     swiss = "swiss" in (games[-1]["format"] or "").lower()
     last = games[-1]["round_no"]
     horizon = rounds or (games[-1]["rounds"] if swiss else last)

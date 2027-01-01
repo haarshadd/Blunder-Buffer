@@ -46,6 +46,7 @@ def reconcile(db,tournament,section,games):
                     info["warnings"].append(f"Pairing disagreement in round {n} for {w}")
                     continue
                 g=dict(games[0],white=w,black=b,round_no=n,probs=None,stage=None,
+                       white_fide_id=None,black_fide_id=None,
                        game_id=f"official:{tournament}:{section}:{n}:{w}:{b}",
                        opening=None,result=None,white_rating=board["white_rating"],
                        black_rating=board["black_rating"])
