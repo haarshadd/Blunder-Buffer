@@ -8,7 +8,7 @@ import time
 import numpy as np
 import requests
 
-from live import official
+from live import official, pairings
 from live.schedule import upcoming
 from live.tournament import simulate
 from workers.adapters import chessmanager
@@ -42,9 +42,10 @@ def fetch_event(previous):
         games=[]
         cached=previous["games"] if previous else []
         fixed=0
+        started=max((i for i,r in enumerate(rounds,1) if r.get("ongoing") or r.get("finished")
+                     or r.get("startedAt") or (r.get("startsAt") or float("inf"))<=time.time()*1000),default=0)
         for i,r in enumerate(rounds,1):
-            if not (r.get("ongoing") or r.get("finished") or r.get("startedAt")
-                    or (r.get("startsAt") or float("inf"))<=time.time()*1000):
+            if i>started and (i!=started+1 or not r.get("id")):
                 continue
             known=[g.copy() for g in cached if g["round_no"]==i]
             if r.get("finished") and known and all(g["result"] for g in known):
@@ -63,8 +64,7 @@ def fetch_event(previous):
             except requests.RequestException:
                 games.extend(known)
                 print("Checking organizer results for round",i)
-        last=max(i for i,r in enumerate(rounds,1) if r.get("ongoing") or r.get("finished")
-                 or r.get("startedAt") or (r.get("startsAt") or float("inf"))<=time.time()*1000)
+        last=max(started,max((g["round_no"] for g in games),default=0))
         link=adapter.tour.get("info",{}).get("standings","")
         if not games:
             raise ValueError("No boards")
@@ -134,7 +134,9 @@ def publish():
     if not cache.exists():
         cache.write_text(json.dumps(dict(event=event,schedule=schedule),ensure_ascii=False),encoding="utf8")
     event["info"]["warnings"]=list(dict.fromkeys(event["info"]["warnings"]))
-    write("schedule.json",dict(event=event,schedule=schedule))
+    paired=pairings.collect(schedule,(previous or {}).get("paired",{}),exclude={TOUR})
+    print("Checked broadcasts",len(paired),"published draws",sum(e["ready"] for e in paired.values()))
+    write("schedule.json",dict(event=event,schedule=schedule,paired=paired))
     info=event["info"]
     games=event["games"]
     ratings={}
@@ -158,7 +160,7 @@ def publish():
     if last!=event["rounds"]:
         render("round",last)
     write("feed.json",dict(cached=any("saved forecast" in w for w in info["warnings"]),events=[dict(id=TOUR,section="open",title=event["title"])],
-                            schedule=schedule,updated=event["updated"],
+                            schedule=schedule,paired=paired,updated=event["updated"],
                             generated=datetime.now(timezone.utc).isoformat(timespec="seconds")))
 
 

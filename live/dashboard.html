@@ -60,7 +60,14 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 #next{color:#e0e8d5;background:#292824;width:100%;display:flex;align-items:center;gap:12px;margin-bottom:18px;text-align:left}
 #next strong{color:var(--mint);white-space:nowrap}#next span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:900px){#event{max-width:260px}nav{height:auto;padding:12px 0}}
-@media(max-width:730px){nav{gap:8px}#event{display:none}nav button{font-size:13px;padding:7px 8px}.fixture{flex-wrap:wrap;gap:12px;padding:14px}.fixture .info{width:calc(100% - 80px)}.when{margin-left:0;text-align:left}.fixture a{margin-left:auto}#next{gap:6px;font-size:12px}.stats>div{padding:0 10px}.big{font-size:20px;overflow-wrap:anywhere}}
+@media(max-width:730px){nav{gap:8px}#event{display:block;width:100%;max-width:100%}nav button{font-size:13px;padding:7px 8px}.fixture{flex-wrap:wrap;gap:12px;padding:14px}.fixture .info{width:calc(100% - 80px)}.when{margin-left:0;text-align:left}.fixture a{margin-left:auto}#next{gap:6px;font-size:12px}.stats>div{padding:0 10px}.big{font-size:20px;overflow-wrap:anywhere}}
+
+#draw{padding-bottom:32px}#drawGrid.single{grid-template-columns:1fr}
+.single #drawBoards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr))}
+#drawHint,#assumptions{margin-top:10px}#waiting{margin-bottom:18px}#draw .pair{overflow-wrap:anywhere}
+.fixture button{flex-shrink:0}.fixture .info{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1080px){#drawGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){nav{font-size:16px}#draw .game{padding:14px 12px}#draw .line{font-size:11px}#draw td{white-space:normal}#draw td.odds{white-space:nowrap}#draw .track{display:none}}
 </style>
 <header><nav class="wrap"><b class="logo">♞</b> Blunder Buffer <button id="showBoard" class="active">Forecast</button><button id="showCalendar">Upcoming</button><select class="push" id="event" aria-label="Tournament"></select></nav></header>
 <main class="wrap">
@@ -78,6 +85,16 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 <div id="awardList" hidden style="margin-bottom:16px" class="dim"></div>
 <div id="warning" class="gold"></div>
 <div class="status" id="status" role="status"></div>
+<div id="draw" hidden>
+<div class="flex" style="margin-bottom:18px"><span class="tag mint">Rating only</span><a id="broadcast" class="mint push" target="_blank" rel="noopener noreferrer">Open broadcast ↗</a></div>
+<article id="waiting" class="top"></article>
+<div id="lineup">
+<div class="grid" id="drawGrid">
+<article id="finish"><div class="top"><h2>Projected standings</h2><p id="assumptions" class="dim"></p></div>
+<div class="scroll"><table><thead><tr><th>№</th><th>Player</th><th>Proj. pts</th><th>1st</th></tr></thead><tbody id="finishRows"></tbody></table></div></article>
+<aside><div class="top flex"><h2 id="drawRound"></h2><input type="search" class="push" placeholder="Find a player" id="boardSearch" aria-label="Search boards"></div>
+<div class="scroll" id="drawBoards"></div></aside>
+</div><p class="dim" id="drawHint"></p></div></div>
 <div id="body" hidden>
 <div class="stats" id="stats"></div><button id="next" hidden></button>
 <div class="grid"><article>
@@ -121,7 +138,7 @@ function render(){
  $('caption').textContent='Forecast snapshot · '+d.updated.slice(0,16).replace('T',' ')+' UTC'+(picked?' · Changes in percentage points':' · Proj. = average final points');
  $('model').textContent='Future matchups use the deployed pregame model '+d.model+' with ratings and history available at the snapshot date.';
  if(hosted){
-   $('model').textContent='Public snapshots use pregame matchup forecasts from '+d.asOf.slice(0,10)+'. Picks filter 10,000 published simulation trials. The matching count can be smaller than the selected sample size.';
+   $('model').textContent='Public snapshots use T0 pregame matchup forecasts from '+d.asOf.slice(0,10)+'. Picks filter 10,000 published simulation trials. The matching count can be smaller than the selected sample size.';
    if(picked)$('caption').textContent+=' · '+d.runs.toLocaleString()+' matching trials';
  }
  $('boardTitle').textContent=d.pending?'What if?':'Round '+d.round+' results';
@@ -151,7 +168,7 @@ function calendar(){
  if(soon)$('next').innerHTML='<strong>Up next</strong><span>'+esc(soon.title)+'</span>'+esc(fmt(soon.start,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+' →';
  $('zone').textContent='Local times · '+Intl.DateTimeFormat().resolvedOptions().timeZone+(schedule.stale?' · Cached schedule':'')+(schedule.updated?' · Updated '+new Date(schedule.updated).toLocaleString():'');
  const rows=future.filter(e=>(!$('kind').value||e.kind===$('kind').value)&&[e.title,e.location,e.format,e.speed].join(' ').toLowerCase().includes($('filter').value.trim().toLowerCase()));
- $('fixtures').innerHTML=rows.map(e=>'<div class="fixture"><div class="date">'+esc(fmt(e.start,{month:'short'}))+'<b>'+new Date(e.start).getDate()+'</b></div><div class="info"><strong>'+esc(e.title)+'</strong><p class="dim">'+esc([e.round,e.format,e.speed,e.location].filter(Boolean).join(' · '))+'</p></div><div class="when push">'+esc(fmt(e.start,{hour:'numeric',minute:'2-digit'}))+'<br><small>'+esc(fmt(e.start,{weekday:'long'}))+'</small></div><a href="https://lichess.org/broadcast/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener noreferrer">Lichess ↗</a></div>').join('')||'<p class="dim" style="padding:32px 0">No upcoming events match. Try All broadcasts or clear your search.</p>';
+ $('fixtures').innerHTML=rows.map(e=>'<div class="fixture"><div class="date">'+esc(fmt(e.start,{month:'short'}))+'<b>'+new Date(e.start).getDate()+'</b></div><div class="info"><strong>'+esc(e.title)+'</strong><p class="dim">'+esc([e.round,e.format,e.speed,e.location].filter(Boolean).join(' · '))+'</p></div><div class="when push">'+esc(fmt(e.start,{hour:'numeric',minute:'2-digit'}))+'<br><small>'+esc(fmt(e.start,{weekday:'long'}))+'</small></div>'+linkToForecast(e)+'<a href="https://lichess.org/broadcast/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener noreferrer">Lichess ↗</a></div>').join('')||'<p class="dim" style="padding:32px 0">No upcoming events match. Try All broadcasts or clear your search.</p>';
 }
 function view(up){
  $('forecast').hidden=up;$('calendar').hidden=!up;
@@ -206,7 +223,9 @@ async function predict(opts){
  return response.json()
 }
 async function run(next=locks){
- if(busy)return;
+ if(busy||!selected())return;
+ if(selected().public)return publicBoards(selected());
+ showSource();
  busy=true;for(const el of document.querySelectorAll('select,button'))el.disabled=true;$('status').textContent='Simulating matchups…';
  const e=events[$('event').selectedIndex],opts={id:e.id,section:e.section,runs:+$('runs').value,rounds:+$('horizon').value||null,locks:next};
  try{
@@ -227,14 +246,16 @@ async function run(next=locks){
 }
 $('boards').onclick=e=>{const b=e.target.dataset;if(!b.board)return;let next={...locks},id=data.boards[b.board].id;if(b.pick)next[id]=b.pick;else delete next[id];run(next)};
 $('cols').onclick=e=>{let k=e.target.dataset.key;if(!k)return;desc=k===sort?!desc:k!=='name';sort=k;table()};
-$('reset').onclick=()=>run({});$('refresh').onclick=()=>hosted?refreshSite(true):run();
+$('reset').onclick=()=>run({});$('refresh').onclick=()=>hosted?refreshSite(true):selected()?.public?refreshLocal():run();
 $('search').oninput=()=>{table();$('list').scrollTop=0};
 $('runs').onchange=$('horizon').onchange=()=>run({});
-$('event').onchange=()=>{$('horizon').value='';$('search').value='';run({})};
+$('event').onchange=switchEvent;
 let stamp='';
 async function monitor(){
  try{
+ if(selected()?.public)return;
  const states=await (await fetch('/status')).json();
+ if(selected()?.public)return;
  const e=events[$('event').selectedIndex],state=e?states[e.id+':'+e.section]:Object.values(states)[0];
  $('connection').textContent=state?state.message+(state.last?' · '+state.last.slice(11,19)+' UTC':''):'Offline · local data';
  $('connection').className=state&&state.message==='Monitoring'?'mint':'gold';
@@ -242,29 +263,108 @@ async function monitor(){
  if(!busy&&state?.last&&stamp!==state.last){stamp=state.last;if(data)await run()}
  }catch{$('connection').textContent='Disconnected · retrying';$('connection').className='gold'}
 }
-function setEvents(list){
- events=list;$('event').innerHTML=events.map(e=>'<option>'+esc(e.title)+'</option>').join('');
- if(!events.length){$('name').textContent='Waiting for published boards';$('refresh').disabled=true}
+const selected=()=>events[$('event').selectedIndex];
+const identity=e=>e?e.id+':'+e.section:'';
+function publicBoards(e){
+ const rounds=e.rounds, latest=rounds.at(-1), games=latest?.boards||[], projection=e.projection;
+ const open=games.filter(g=>!g.result), rated=open.filter(g=>g.p);
+ $('body').hidden=true;$('draw').hidden=false;
+ $('meta').textContent=[e.format,e.name,e.start?new Date(e.start).toLocaleString():''].filter(Boolean).join(' · ');
+ $('name').textContent=e.title;
+ $('connection').textContent=(e.stale?'Update unavailable':'Lichess broadcast')+(e.updated?' · '+new Date(e.updated).toLocaleString():'');
+ $('connection').className=e.stale?'gold':'mint';
+ $('coverage').textContent=e.ready?rated.length+' of '+open.length+' open boards rated':'';
+ $('warning').textContent=e.stale?'Showing the last available pairing information.':'';
+ $('status').textContent='';
+ $('broadcast').href='https://lichess.org/broadcast/'+encodeURIComponent(e.id);
+ $('waiting').hidden=e.ready;
+ $('waiting').textContent=e.stale?'Pairings could not be verified. The worker will retry.':'Waiting for published pairings. Forecasts appear automatically after the next successful check.';
+ $('lineup').hidden=!latest;
+ if(!latest)return;
+ $('drawRound').textContent=latest.name||'Published boards';
+ $('drawGrid').classList.toggle('single',!projection);
+ $('finish').hidden=!projection;
+ $('drawHint').textContent='Rating-only estimates use the published ratings, a 25-point White advantage and up to 30% draw probability. No game history or live positions. Missing ratings leave a board unscored.'+(projection?'':' Standings require a supported format and complete rated draws from round one.');
+ if(projection){
+   $('assumptions').textContent=projection.runs.toLocaleString()+' runs · '+projection.method;
+   $('finishRows').innerHTML=projection.players.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+p.mean.toFixed(2)+'</td><td class="odds mint"><div><b class="track"><i style="width:'+100*p.win+'%"></i></b><span>'+pct(p.win)+'</span></div></td></tr>').join('');
+ }
+ const term=$('boardSearch').value.trim().toLowerCase();
+ $('drawBoards').innerHTML=[...games].sort((a,b)=>Number(!!a.result)-Number(!!b.result)).filter(g=>(g.white+' '+g.black).toLowerCase().includes(term)).map(g=>{
+   const result={white:'1–0',draw:'½–½',black:'0–1'}[g.result];
+   const pair='<div class="pair"><span>'+esc(g.white)+' <small>'+(g.w||'—')+'</small></span><span class="tag">'+(result?'Final '+result:'vs')+'</span><span>'+esc(g.black)+' <small>'+(g.b||'—')+'</small></span></div>';
+   const bars=g.p?'<div class="strip">'+[2,1,0].map(i=>'<div style="background:'+['#8bab68','#eebf79','#f3efdd'][i]+';width:'+g.p[i]*100+'%"></div>').join('')+'</div><div class="line">'+[2,1,0].map(i=>'<span>'+['Black','Draw','White'][i]+' '+pct(g.p[i])+'</span>').join('')+'</div>':result?'':'<p class="gold">Rating missing · No estimate</p>';
+   return '<div class="game">'+pair+bars+'</div>';
+ }).join('')||'<div class="game dim">No matching player</div>';
+}
+$('boardSearch').oninput=()=>publicBoards(selected());
+function switchEvent(){
+ if(!selected()||busy)return;
+ locks={};baseline=null;data=null;stamp='';
+ $('horizon').innerHTML='';$('search').value='';$('boardSearch').value='';
+ $('awardList').hidden=$('awards').hidden=$('body').hidden=$('draw').hidden=true;
+ $('horizon').hidden=$('runs').hidden=!!selected().public;
+ for(const id of ['coverage','warning','status','meta','connection'])$(id).textContent='';
+ $('name').textContent=selected().title;
+ $('list').scrollTop=$('boards').scrollTop=$('drawBoards').scrollTop=0;
+ view(false);run();
+ if(!hosted&&!selected().public)monitor();
+}
+function linkToForecast(e){
+ const item=events.find(x=>x.id===e.id);
+ if(!item)return '';
+ const label=item.stale?'Check status':item.public&&!item.ready?'Awaiting pairings':'View forecast';
+ return '<button data-tour="'+esc(e.id)+'" class="'+(label==='View forecast'?'chosen':'')+'">'+label+'</button>';
+}
+$('fixtures').onclick=ev=>{
+ const id=ev.target.dataset.tour;
+ if(!id||busy)return;
+ $('event').selectedIndex=events.findIndex(x=>x.id===id);
+ switchEvent();
+};
+function setEvents(list,paired={}){
+ const before=identity(selected());
+ const extra=Object.values(paired).filter(e=>!list.some(x=>x.id===e.id)).map(e=>({...e,section:'open',public:true}));
+ const groups=[['Tournament forecasts',list],['Published boards',extra.filter(e=>e.ready)],['Awaiting pairings',extra.filter(e=>!e.ready)]];
+ events=groups.flatMap(([,items])=>items);
+ $('event').innerHTML=groups.filter(([,items])=>items.length).map(([title,items])=>'<optgroup label="'+title+'">'+items.map(e=>'<option>'+esc(e.title)+'</option>').join('')+'</optgroup>').join('');
+ const idx=events.findIndex(e=>identity(e)===before);
+ $('event').selectedIndex=Math.max(0,idx);
+ if(!events.length){$('name').textContent='Waiting for published boards';$('body').hidden=$('draw').hidden=true}
+ calendar();
+ return before!==identity(selected());
+}
+function showSource(){
+ if(!hosted||selected()?.public)return;
+ const late=feed.cached||Date.now()-Date.parse(feed.updated)>3600000;
+ $('connection').textContent=(late?'Last available results':'Scheduled updates')+' · '+new Date(feed.updated).toLocaleString();
+ $('connection').className=late?'gold':'mint';
 }
 async function refreshSite(force=false){
  try{
   const incoming=await getJson('feed.json?t='+Math.floor(Date.now()/60000));
   const changed=!feed||feed.generated!==incoming.generated;
   if(busy)return;
-  feed=incoming;schedule=feed.schedule;calendar();
-  if(!events.length)setEvents(feed.events);
-  const late=feed.cached||Date.now()-Date.parse(feed.updated)>3600000;
-  $('connection').textContent=(late?'Last available results':'Scheduled updates')+' · '+new Date(feed.updated).toLocaleString();
-  $('connection').className=late?'gold':'mint';
-  if(changed||force){samples.clear();await run()}
+  feed=incoming;schedule=feed.schedule;
+  if(changed||force){
+    samples.clear();
+    if(setEvents(feed.events,feed.paired))switchEvent();
+    else await run();
+  }
+ }catch(err){$('status').textContent=err.message}
+}
+async function refreshLocal(){
+ try{
+  const [list,x]=await Promise.all([getJson('/events'),getJson('/upcoming')]);
+  if(busy)return;
+  schedule=x;
+  if(setEvents(list,x.paired))switchEvent();
+  else if(selected()?.public)await run();
  }catch(err){$('status').textContent=err.message}
 }
 if(hosted){
  $('runs').value='10000';refreshSite();setInterval(refreshSite,120000)
 }else{
- const upcoming=()=>getJson('/upcoming').then(x=>{schedule=x;calendar()}).catch(()=>$('zone').textContent='Schedule unavailable');
- upcoming();setInterval(upcoming,300000);
- getJson('/events').then(x=>{setEvents(x);if(events.length)run({})}).catch(err=>$('status').textContent=err.message).finally(monitor);
- setInterval(monitor,15000);
+ refreshLocal();setInterval(refreshLocal,60000);setInterval(monitor,15000);
 }
 </script></html>

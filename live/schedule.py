@@ -6,6 +6,8 @@ from datetime import datetime, timezone
 
 import requests
 
+from live.pairings import candidates
+
 URL = "https://lichess.org/api/broadcast/top"
 _lock = threading.Lock()
 _cache = None
@@ -43,7 +45,8 @@ def upcoming():
             try:
                 response=requests.get(URL,timeout=12)
                 response.raise_for_status()
-                _cache=dict(items=normalize(response.json(),now*1000),
+                payload=response.json()
+                _cache=dict(items=normalize(payload,now*1000),broadcasts=candidates(payload),
                             updated=datetime.now(timezone.utc).isoformat(timespec="seconds"))
                 _retry=now+300
             except (requests.RequestException,ValueError,KeyError):

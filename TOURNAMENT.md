@@ -10,7 +10,28 @@ The Actions tab also supports a manual run. A provider outage leaves cached data
 with its observation time. The calendar distinguishes future tournament starts from
 later rounds of events already underway.
 
-Only Cracovia Group A has a forecast pack. Other calendar entries link to Lichess.
+The tournament menu and Upcoming calendar follow the current or next round
+advertised by the Lichess top broadcast index. The worker checks published
+pairings before the start time. This index covers a selection of broadcasts.
+Engine competitions are excluded from automatic forecasts. New forecasts appear
+on the first successful scheduled check after the pairing is visible there.
+
+Cracovia Group A uses an exported T0 forecast pack. Other broadcasts use an
+explicit rating-only estimate. Given the expected Elo score S for White with
+a 25-point color bonus, draw probability is 1.2 S (1-S). Subtract half the
+draw probability from S and 1-S for the White and Black win probabilities.
+These are heuristic assumptions, independent of titles, local history, time
+controls and positions. Missing ratings leave a board unscored. The worker
+never creates a forecast for a game first seen with a result.
+
+Automatic projections use 2,000 trials for supported individual Swiss events
+(up to 140 players and 12 rounds) and single round-robins (up to 40 players).
+They require consecutive numbered rounds from round one with the same fully
+rated field. Swiss draws and tie-breaks are estimates for the broadcast field.
+Round-robins average unpublished colors and share tied firsts equally. A partial
+broadcast, format change or missed earlier draw can leave only board forecasts.
+The hosted schedule cache keeps previous rounds while the event remains listed.
+
 Run `python -m cloud.export` **locally** with the trained models and project database
 to refresh the rounded White and draw probabilities for each ordered pair in this
 field. Review the resulting forecast JSON before committing. The build reads public

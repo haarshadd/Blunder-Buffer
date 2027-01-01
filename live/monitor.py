@@ -65,6 +65,13 @@ class Monitor(threading.Thread):
             result=worker.poll_round(i)
             if result["events"]:
                 self.imported.add(i)
+        # Poll the first future draw without advancing the organizer standings cutoff.
+        future=next((i for i,r in enumerate(rounds,1)
+                     if not (r.get("finished") or r.get("startedAt") or r.get("ongoing"))
+                     and (r.get("startsAt") or float("inf"))>now*1000),None)
+        if future and not self.shutdown.is_set():
+            if worker.poll_round(future)["events"]:
+                self.imported.add(future)
         self.previous={i for i in due if not rounds[i-1].get("finished")}
         self.through=last
         self.state=dict(message=warning or ("Monitoring" if self.previous else "Watching schedule"),

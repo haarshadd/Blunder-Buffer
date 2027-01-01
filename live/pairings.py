@@ -1,0 +1,194 @@
+"""Public board forecasts. No private model, history or ledger access."""
+from datetime import datetime, timezone
+import re
+import time
+
+import numpy as np
+import requests
+
+from live.tournament import simulate
+
+RESULTS = {"1-0": "white", "0-1": "black", "½-½": "draw", "1/2-1/2": "draw"}
+RUNS = 2000
+
+
+def elo(white, black):
+    """Black/draw/white heuristic preserving Elo expected score."""
+    if not white or not black:
+        return None
+    score = 1 / (1 + 10 ** ((black - white - 25) / 400))
+    draw = 0.30 * 4 * score * (1 - score)
+    return [(1 - score) - draw / 2, draw, score - draw / 2]
+
+
+def rating(player):
+    value = str(player.get("rating", ""))
+    if value.isascii() and value.isdecimal() and 0 < len(value) <= 4 and 100 <= int(value) <= 4000:
+        return int(value)
+
+
+def boards(games, previous):
+    saved = {(b["id"], b["white"], b["black"]): b for b in previous}
+    output = []
+    for game in games:
+        players = game.get("players") or []
+        if len(players) != 2 or any(p.get("title") == "BOT" for p in players):
+            continue
+        white, black = (str(p.get("name") or "").strip() for p in players)
+        if any(p.casefold() in ("", "?", "bye", "tbd", "unknown") for p in (white, black)):
+            continue
+        status = game.get("status", "*")
+        if status != "*" and status not in RESULTS:
+            continue
+        key = game["id"]
+        old = saved.get((key, white, black), {})
+        w, b = map(rating, players)
+        result = RESULTS.get(status) or old.get("result")
+        # Never generate a new forecast for an already decided board.
+        p = old.get("p") if result else elo(w, b)
+        if result and p:
+            w, b = old["w"], old["b"]
+        output.append(dict(id=key, white=white, black=black, w=w, b=b, p=p, result=result))
+    return output
+
+
+def round_robin(ratings, games):
+    """One game per pair. Unpublished colors are equally likely. Split tied firsts."""
+    rng = np.random.default_rng(42)
+    points = {name: np.zeros(RUNS) for name in ratings}
+    pairs = {frozenset((g["white"], g["black"])): g for g in games}
+    if len(pairs) != len(games):
+        return
+    names = list(ratings)
+    for i, a in enumerate(names):
+        for b in names[:i]:
+            g = pairs.get(frozenset((a, b)))
+            if g:
+                w, k = g["white"], g["black"]
+                p = g["p"]
+            else:
+                w, k = a, b
+                p = (np.array(elo(ratings[a], ratings[b])) + elo(ratings[b], ratings[a])[::-1]) / 2
+            if g and g["result"]:
+                value = {"white": 1, "draw": .5, "black": 0}[g["result"]]
+            else:
+                value = rng.choice([0, .5, 1], RUNS, p=p)
+            points[w] += value
+            points[k] += 1 - value
+    scores = np.stack(list(points.values()))
+    leaders = scores == scores.max(axis=0)
+    win = (leaders / leaders.sum(axis=0)).mean(axis=1)
+    return [dict(name=name, mean=float(points[name].mean()), win=float(win[i]))
+            for i, name in enumerate(names)]
+
+
+def project(fmt, rounds):
+    """Only project supported individual formats with consecutive, fully rated draws."""
+    rr = re.fullmatch(r"(\d+)[ -]player round[- ]robin", fmt, re.I)
+    swiss = re.fullmatch(r"(\d+)[ -]rounds? swiss", fmt, re.I)
+    if not (rr or swiss):
+        return
+    games, ratings = [], {}
+    for number, r in enumerate(rounds, 1):
+        if r["number"] != number or not r["boards"] or r.get("partial"):
+            return
+        field = []
+        for g in r["boards"]:
+            if not g["w"] or not g["b"]:
+                return
+            field.extend((g["white"], g["black"]))
+            ratings.update({g["white"]: g["w"], g["black"]: g["b"]})
+            games.append(dict(g, round_no=number, game_id=g["id"], probs=g["p"],
+                              stage="Elo", opening=None))
+        if len(set(field)) != len(field) or set(field) != set(ratings) or len(field) != 2*len(rounds[0]["boards"]):
+            return
+    n = len(ratings)
+    if rr and 2 <= n <= 40 and n == int(rr[1]):
+        players = round_robin(ratings, games)
+        method = "Single round-robin · Unknown colors averaged · Ties for first split equally"
+    elif swiss and len(rounds) <= int(swiss[1]) <= min(12, n-1) and n <= 140:
+        matrix = np.array([[elo(a, b) for b in ratings.values()] for a in ratings.values()])
+        result = simulate(games, tuple(ratings), matrix, RUNS, int(swiss[1]), {}, ratings=ratings)
+        players = [dict(name=p["name"], mean=p["mean"], win=p["win"]) for p in result["players"]]
+        method = "Estimated Swiss draws · Broadcast field only · Tie-breaks BHC1, BH, SB"
+    else:
+        return
+    if players:
+        return dict(method=method, runs=RUNS,
+                    players=sorted(players, key=lambda p: (-p["win"], -p["mean"])))
+
+
+def candidates(payload):
+    found = {}
+    for item in payload.get("active", []) + payload.get("upcoming", []):
+        tour, r = item.get("tour") or {}, item.get("round") or {}
+        if not all(re.fullmatch("[A-Za-z0-9]{8}", x.get("id", "")) for x in (tour, r)):
+            continue
+        fmt = (tour.get("info") or {}).get("format") or ""
+        if "engine" in fmt.lower() or r.get("finished"):
+            continue
+        found.setdefault(tour["id"], dict(id=tour["id"], title=tour["name"], format=fmt,
+                        rid=r["id"], name=r.get("name", ""), start=r.get("startsAt")))
+    return list(found.values())
+
+
+def fetch(session, key, rid):
+    response = session.get("https://lichess.org/api/broadcast/-/-/" + rid, timeout=8)
+    response.raise_for_status()
+    doc = response.json()
+    if doc["tour"]["id"] != key or doc["round"]["id"] != rid:
+        raise ValueError("Wrong broadcast round")
+    return doc["games"]
+
+
+def snapshot(session, event, old):
+    key = event["id"]
+    rounds = []
+    for prior in old.get("rounds", [])[-30:]:
+        if prior["rid"] == event["rid"]:
+            continue
+        if any(not b["result"] for b in prior["boards"]):
+            rows = fetch(session, key, prior["rid"])
+            updated = boards(rows, prior["boards"])
+            if not updated:
+                raise ValueError("Missing prior round")
+            prior = dict(prior, boards=updated, partial=len(updated) != len(rows))
+        rounds.append(prior)
+    rows = fetch(session, key, event["rid"])
+    previous = next((r["boards"] for r in old.get("rounds", []) if r["rid"] == event["rid"]), [])
+    current = boards(rows, previous)
+    if current:
+        num = re.fullmatch(r"Round\s+(\d+)", event["name"], re.I)
+        rounds.append(dict(rid=event["rid"], name=event["name"], number=int(num[1]) if num else None,
+                           boards=current, partial=len(current) != len(rows)))
+    result = dict(event, rounds=rounds, ready=bool(current),
+                  updated=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    if rounds and current:
+        try:
+            result["projection"] = project(event["format"], rounds)
+        except ValueError:
+            # An unsupported Swiss draw must never suppress individual board forecasts.
+            result["projection"] = None
+    return result
+
+
+def collect(schedule, previous, exclude=()):
+    result = {}
+    deadline = time.monotonic() + 180
+    with requests.Session() as session:
+        session.headers["User-Agent"] = "BlunderBuffer/1.0 (+https://github.com/haarshadd/Blunder-Buffer)"
+        for event in schedule.get("broadcasts", []):
+            key = event["id"]
+            if key in exclude:
+                continue
+            old = previous.get(key, {})
+            if not schedule.get("stale") and time.monotonic() < deadline:
+                try:
+                    result[key] = snapshot(session, event, old)
+                    continue
+                except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                    print("Broadcast unavailable", key, str(exc)[:120])
+                    if getattr(getattr(exc, "response", None), "status_code", None) == 429:
+                        deadline = 0
+            result[key] = dict(old or dict(event, rounds=[], ready=False), stale=True)
+    return result

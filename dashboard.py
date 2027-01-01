@@ -9,11 +9,22 @@ from urllib.parse import urlsplit, parse_qs
 
 from live.monitor import Monitor
 from live.schedule import upcoming
+from live.pairings import collect
 from live.tournament import forecast, tournaments
 from live.features_live import DB_PATH
 
 ROOT = Path(__file__).resolve().parent
 compute = threading.Lock()
+
+
+def refresh_pairings(server):
+    while not server.stop.is_set():
+        try:
+            schedule=upcoming()
+            server.paired=collect(schedule,server.paired,server.tracked)
+        except Exception:
+            logging.exception("Could not refresh public pairings")
+        server.stop.wait(900)
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -35,7 +46,7 @@ class Dashboard(BaseHTTPRequestHandler):
             if url.path=="/":
                 return self.send_body((ROOT/"live/dashboard.html").read_bytes(),"text/html")
             if url.path=="/upcoming":
-                return self.send_body({"items":[],"stale":True} if self.server.offline else upcoming())
+                return self.send_body({"items":[],"stale":True} if self.server.offline else dict(upcoming(),paired=self.server.paired))
             if url.path=="/status":
                 return self.send_body({m.tournament+":"+m.section:m.state for m in self.server.monitors})
             if url.path=="/events":
@@ -71,11 +82,17 @@ if __name__=="__main__":
                    [(e["id"],e["section"]) for e in tournaments(server.db)])
         server.monitors = [] if args.offline else [
             Monitor(server.db,t,s,args.interval) for t,s in dict.fromkeys(targets)]
+        server.paired={}
+        server.stop=threading.Event()
+        server.tracked={t for t,_ in targets}
+        if not args.offline:
+            threading.Thread(target=refresh_pairings,args=(server,),daemon=True).start()
         for monitor in server.monitors:
             monitor.start()
         print(f"Dashboard at http://127.0.0.1:{args.port}",flush=True)
         try:
             server.serve_forever()
         finally:
+            server.stop.set()
             for monitor in server.monitors:
                 monitor.shutdown.set()
