@@ -114,7 +114,7 @@ def project(fmt, rounds):
     else:
         return
     if players:
-        return dict(method=method, runs=RUNS,
+        return dict(method=method, runs=RUNS, rounds=n-1 if rr else int(swiss[1]),
                     players=sorted(players, key=lambda p: (-p["win"], -p["mean"])))
 
 

@@ -68,6 +68,15 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 .fixture button{flex-shrink:0}.fixture .info{min-width:0;overflow-wrap:anywhere}
 @media(max-width:1080px){#drawGrid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){nav{font-size:16px}#draw .game{padding:14px 12px}#draw .line{font-size:11px}#draw td{white-space:normal}#draw td.odds{white-space:nowrap}#draw .track{display:none}}
+.scoreNote{padding:0 20px 14px}.predicted{font-weight:700}.expected{color:var(--dim)}
+@media(max-width:600px){
+ th,td{padding:10px 5px}th{font-size:10px;letter-spacing:0}
+ th:first-child,td:first-child{padding-left:8px}th:last-child,td:last-child{padding-right:8px}
+ td:nth-child(2){white-space:normal;overflow-wrap:anywhere;min-width:76px}
+ #draw td.predicted,#draw td.expected{white-space:nowrap}
+ td.odds{width:auto}.track{display:none}.odds span{width:auto}
+ .scoreNote{padding:0 15px 12px}
+}
 </style>
 <header><nav class="wrap"><b class="logo">♞</b> Blunder Buffer <button id="showBoard" class="active">Forecast</button><button id="showCalendar">Upcoming</button><select class="push" id="event" aria-label="Tournament"></select></nav></header>
 <main class="wrap">
@@ -91,7 +100,8 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 <div id="lineup">
 <div class="grid" id="drawGrid">
 <article id="finish"><div class="top"><h2>Projected standings</h2><p id="assumptions" class="dim"></p></div>
-<div class="scroll"><table><thead><tr><th>№</th><th>Player</th><th>Proj. pts</th><th>1st</th></tr></thead><tbody id="finishRows"></tbody></table></div></article>
+<p class="scoreNote dim"></p>
+<div class="scroll"><table><thead><tr><th>№</th><th>Player</th><th>Predicted</th><th>Expected</th><th>1st</th></tr></thead><tbody id="finishRows"></tbody></table></div></article>
 <aside><div class="top flex"><h2 id="drawRound"></h2><input type="search" class="push" placeholder="Find a player" id="boardSearch" aria-label="Search boards"></div>
 <div class="scroll" id="drawBoards"></div></aside>
 </div><p class="dim" id="drawHint"></p></div></div>
@@ -99,6 +109,7 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 <div class="stats" id="stats"></div><button id="next" hidden></button>
 <div class="grid"><article>
 <div class="top flex"><h2>Projected standings</h2><input class="push" id="search" placeholder="Find a player" aria-label="Find a player"></div>
+<p class="scoreNote dim"></p>
 <div class="scroll" id="list"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="footer dim" id="caption"></div></article>
 <aside><div class="top"><div class="flex"><h2 id="boardTitle">What if?</h2><span id="locked" class="tag"></span><button id="reset" class="push">Reset picks</button></div>
@@ -117,15 +128,24 @@ const $=id=>document.getElementById(id),esc=v=>String(v).replaceAll('&','&amp;')
 const hosted=false;
 let feed,schedule,events=[],data,locks={},sort='win',desc=true,busy=false,baseline=null;
 const pct=x=>x>0&&x<.001?'<0.1%':(100*x).toFixed(1)+'%',label=n=>n.split(',')[0];
-const fields=[['','№'],['name','Player'],['points','Pts'],['mean','Proj.'],['win','1st'],['podium','Top 3'],['top10','Top 10']];
+for(const note of document.querySelectorAll('.scoreNote')){
+ note.textContent='Expected score is the simulation average. Predicted finish rounds it to the nearest half-point.';
+}
+const predictedScore=mean=>Math.round(mean*2)/2;
+function scoreCells(mean,rounds){
+ const total=Number.isInteger(rounds)&&rounds>0?'/'+rounds:'';
+ return '<td class="predicted">'+predictedScore(mean)+total+'</td><td class="expected">'+mean.toFixed(2)+total+'</td>';
+}
+const fields=[['','№'],['name','Player'],['points','Pts'],['predicted','Predicted'],['mean','Expected'],['win','1st'],['podium','Top 3'],['top10','Top 10']];
 function table(){
  $('cols').innerHTML=fields.map(([k,t])=>'<th data-key="'+k+'">'+t+(k===sort?(desc?' ↓':' ↑'):'')+'</th>').join('');
- const players=[...data.players].sort((a,b)=>(desc?-1:1)*(sort==='name'?a.name.localeCompare(b.name):a[sort]-b[sort]));
+ const value=p=>sort==='predicted'?predictedScore(p.mean):p[sort];
+ const players=[...data.players].sort((a,b)=>(desc?-1:1)*(sort==='name'?a.name.localeCompare(b.name):value(a)-value(b)));
  $('rows').innerHTML=players.map((p,i)=>{
  if(!p.name.toLowerCase().includes($('search').value.trim().toLowerCase()))return '';
  const delta=baseline&&Object.keys(locks).length?(p.win-(baseline[p.name]??p.win))*100:0;
- return '<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+(p.active?'':' *')+(Math.abs(delta)>=.05?'<br><small class="'+(delta>0?'mint':'gold')+'">'+(delta>0?'+':'')+delta.toFixed(1)+' pp</small>':'')+'</td><td>'+p.points+'</td><td>'+p.mean.toFixed(2)+'</td><td class="odds mint"><div><b class="track"><i style="width:'+100*p.win+'%"></i></b><span>'+pct(p.win)+'</span></div></td><td>'+pct(p.podium)+'</td><td>'+pct(p.top10)+'</td></tr>'
- }).join('')||'<tr><td colspan="7">No matching player</td></tr>'
+ return '<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+(p.active?'':' *')+(Math.abs(delta)>=.05?'<br><small class="'+(delta>0?'mint':'gold')+'">'+(delta>0?'+':'')+delta.toFixed(1)+' pp</small>':'')+'</td><td>'+p.points+'</td>'+scoreCells(p.mean,data.rounds)+'<td class="odds mint"><div><b class="track"><i style="width:'+100*p.win+'%"></i></b><span>'+pct(p.win)+'</span></div></td><td>'+pct(p.podium)+'</td><td>'+pct(p.top10)+'</td></tr>'
+ }).join('')||'<tr><td colspan="8">No matching player</td></tr>'
 }
 function render(){
  const d=data,lead=d.players[0],picked=Object.keys(locks).length;
@@ -135,7 +155,7 @@ function render(){
  $('horizon').value=d.rounds===d.round?String(d.round):'';
  let stats=[['Favorite',label(lead.name),pct(lead.win)+' chance of first'],['Published games',d.complete+' final',d.pending+' open games across rounds'],['Field',d.players.length+' players',d.active+' in latest draw'],['Simulation',d.runs.toLocaleString()+' runs','Through round '+d.rounds]];
  $('stats').innerHTML=stats.map(([a,b,c],i)=>'<div><div class="eyebrow" style="color:#cbc7bd">'+a+'</div><div class="big '+(i?'':'mint')+'">'+esc(b)+'</div><div class="dim">'+esc(c)+'</div></div>').join('');
- $('caption').textContent='Forecast snapshot · '+d.updated.slice(0,16).replace('T',' ')+' UTC'+(picked?' · Changes in percentage points':' · Proj. = average final points');
+ $('caption').textContent='Forecast snapshot · '+d.updated.slice(0,16).replace('T',' ')+' UTC'+(picked?' · Changes in percentage points':'');
  $('model').textContent='Future matchups use the deployed pregame model '+d.model+' with ratings and history available at the snapshot date.';
  if(hosted){
    $('model').textContent='Public snapshots use T0 pregame matchup forecasts from '+d.asOf.slice(0,10)+'. Picks filter 10,000 published simulation trials. The matching count can be smaller than the selected sample size.';
@@ -286,8 +306,10 @@ function publicBoards(e){
  $('finish').hidden=!projection;
  $('drawHint').textContent='Rating-only estimates use the published ratings, a 25-point White advantage and up to 30% draw probability. No game history or live positions. Missing ratings leave a board unscored.'+(projection?'':' Standings require a supported format and complete rated draws from round one.');
  if(projection){
+   // Older cached projections only carry the broadcast format.
+   const rounds=projection.rounds??(/round[- ]robin/i.test(e.format)?projection.players.length-1:parseInt(e.format,10));
    $('assumptions').textContent=projection.runs.toLocaleString()+' runs · '+projection.method;
-   $('finishRows').innerHTML=projection.players.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+p.mean.toFixed(2)+'</td><td class="odds mint"><div><b class="track"><i style="width:'+100*p.win+'%"></i></b><span>'+pct(p.win)+'</span></div></td></tr>').join('');
+   $('finishRows').innerHTML=projection.players.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td>'+scoreCells(p.mean,rounds)+'<td class="odds mint"><div><b class="track"><i style="width:'+100*p.win+'%"></i></b><span>'+pct(p.win)+'</span></div></td></tr>').join('');
  }
  const term=$('boardSearch').value.trim().toLowerCase();
  $('drawBoards').innerHTML=[...games].sort((a,b)=>Number(!!a.result)-Number(!!b.result)).filter(g=>(g.white+' '+g.black).toLowerCase().includes(term)).map(g=>{

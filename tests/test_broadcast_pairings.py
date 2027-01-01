@@ -28,6 +28,7 @@ def test_published_draw_and_result(monkeypatch):
     assert not empty["ready"]
     live = p.snapshot(None, e, empty)
     assert live["ready"]
+    assert live["projection"]["rounds"] == 3
     players = live["projection"]["players"]
     assert sum(g["mean"] for g in players) == pytest.approx(6)
     assert sum(g["win"] for g in players) == pytest.approx(1)
@@ -55,7 +56,8 @@ def test_no_fake_rating_or_post_result_forecast():
 def test_swiss_and_incomplete_fields():
     rows = p.boards([game(),game("g2","C","D"),game("g3","E","F"),game("g4","G","H")], [])
     r = dict(number=1, boards=rows)
-    assert p.project("3-round Swiss", [r])["players"]
+    projection = p.project("3-round Swiss", [r])
+    assert projection["players"] and projection["rounds"] == 3
     assert not p.project("3-round Swiss", [dict(r, number=2)])
     assert not p.project("3-round Swiss", [dict(r, partial=True)])
     assert not p.project("3-round team Swiss", [r])
