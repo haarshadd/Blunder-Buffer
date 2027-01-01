@@ -87,4 +87,24 @@ def test_pacing_and_retry_after(monkeypatch):
     monkeypatch.setattr(p.time, "sleep", pause)
     with p.BroadcastSession() as session:
         assert session.get("https://lichess.org/") is success
-    assert [c.args[0] for c in pause.call_args_list] == [4, 90]
+    assert [c.args[0] for c in pause.call_args_list] == [8, 90]
+
+
+def test_scheduled_budget_rotates_even_if_some_feeds_fail(monkeypatch):
+    events = [dict(event(), id=str(i), start=1 if i < 4 else 9000000000) for i in range(10)]
+    previous = {}
+    seen = set()
+    def get(session, key, rid):
+        seen.add(key)
+        if key == "1":
+            raise requests.Timeout()
+        return [game()] if key == "0" else []
+    monkeypatch.setattr(p, "fetch", get)
+    monkeypatch.setattr(p.time, "time", lambda: 1)
+    for _ in range(10):
+        previous = p.collect(dict(broadcasts=events), previous, limit=3)
+        assert previous["0"]["ready"]
+    assert seen == {e["id"] for e in events}
+    changed = dict(events[0], rid="newround")
+    delayed = p.collect(dict(broadcasts=[changed], stale=True), previous)
+    assert delayed["0"]["deferred"] and not delayed["0"]["ready"]

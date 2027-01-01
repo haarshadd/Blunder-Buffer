@@ -271,14 +271,14 @@ function publicBoards(e){
  $('body').hidden=true;$('draw').hidden=false;
  $('meta').textContent=[e.format,e.name,e.start?new Date(e.start).toLocaleString():''].filter(Boolean).join(' · ');
  $('name').textContent=e.title;
- $('connection').textContent=(e.stale?'Update unavailable':'Lichess broadcast')+(e.updated?' · '+new Date(e.updated).toLocaleString():'');
+ $('connection').textContent=(e.deferred?(e.updated?'Last checked':'Queued for checking'):e.stale?'Update unavailable':'Lichess broadcast')+(e.updated?' · '+new Date(e.updated).toLocaleString():'');
  $('connection').className=e.stale?'gold':'mint';
  $('coverage').textContent=e.ready?rated.length+' of '+open.length+' open boards rated':'';
- $('warning').textContent=e.stale?'Showing the last available pairing information.':'';
+ $('warning').textContent=e.stale&&e.updated?'Showing the last available pairing information.':'';
  $('status').textContent='';
  $('broadcast').href='https://lichess.org/broadcast/'+encodeURIComponent(e.id);
  $('waiting').hidden=e.ready;
- $('waiting').textContent=e.stale?'Pairings could not be verified. The worker will retry.':'Waiting for published pairings. Forecasts appear automatically after the next successful check.';
+ $('waiting').textContent=e.deferred?'Waiting for the next pairing check. Live and upcoming rounds get priority.':e.stale?'Pairings could not be verified. The worker will retry.':'Waiting for published pairings. Forecasts appear automatically after the next successful check.';
  $('lineup').hidden=!latest;
  if(!latest)return;
  $('drawRound').textContent=latest.name||'Published boards';
@@ -313,7 +313,7 @@ function switchEvent(){
 function linkToForecast(e){
  const item=events.find(x=>x.id===e.id);
  if(!item)return '';
- const label=item.stale?'Check status':item.public&&!item.ready?'Awaiting pairings':'View forecast';
+ const label=!item.public||item.ready?'View forecast':item.deferred?'Queued':item.stale?'Check status':'Awaiting pairings';
  return '<button data-tour="'+esc(e.id)+'" class="'+(label==='View forecast'?'chosen':'')+'">'+label+'</button>';
 }
 $('fixtures').onclick=ev=>{

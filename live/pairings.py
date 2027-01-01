@@ -136,12 +136,12 @@ class BroadcastSession(requests.Session):
     """Pace public round checks and honor Lichess cooldowns across the whole batch."""
     def __init__(self):
         super().__init__()
-        self.retries = 3
+        self.retries = 1
         self.deadline = time.monotonic() + 380
         self.headers["User-Agent"] = "BlunderBuffer/1.0 (+https://github.com/haarshadd/Blunder-Buffer)"
 
     def get(self, url, **kwargs):
-        delay = 4
+        delay = 8
         while time.monotonic() + delay < self.deadline:
             time.sleep(delay)
             response = super().get(url, **kwargs)
@@ -196,26 +196,45 @@ def snapshot(session, event, old):
     return result
 
 
-def collect(schedule, previous, exclude=()):
-    result = {}
-    def priority(event):
-        cached = previous.get(event["id"], {})
-        return (not cached.get("ready"), bool(cached.get("updated") and not cached.get("stale")),
-                event.get("start") or 0)
+def queue(events, previous, now):
+    """Reserve every third check for the oldest attempt, even under rate limits."""
+    def age(event):
+        last = previous.get(event["id"], {})
+        return (last.get("attempted") or last.get("updated") or "", event.get("start") or 0)
 
+    def priority(event):
+        start = event.get("start") or 0
+        ready = previous.get(event["id"], {}).get("ready")
+        return (0 if ready or start <= now else 1 if start <= now + 86400000 else 2, age(event))
+
+    remaining = list(events)
+    for i in range(len(remaining)):
+        event = min(remaining, key=age if i % 3 == 1 else priority)
+        remaining.remove(event)
+        yield event
+
+
+def collect(schedule, previous, exclude=(), limit=None):
+    events = [e for e in schedule.get("broadcasts", []) if e["id"] not in exclude]
+    result = {}
     with BroadcastSession() as session:
-        for event in sorted(schedule.get("broadcasts", []), key=priority):
+        for i, event in enumerate(queue(events, previous, time.time()*1000)):
             key = event["id"]
-            if key in exclude:
-                continue
             old = previous.get(key, {})
-            if not schedule.get("stale") and time.monotonic() < session.deadline:
-                try:
-                    result[key] = snapshot(session, event, old)
-                    continue
-                except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
-                    print("Broadcast unavailable", key, str(exc)[:120])
-                    if getattr(getattr(exc, "response", None), "status_code", None) == 429:
-                        session.deadline = 0
-            result[key] = dict(old or dict(event, rounds=[], ready=False), stale=True)
+            cached = dict(old, **event)
+            cached.setdefault("rounds", [])
+            cached["ready"] = bool(old.get("ready") and old["rid"] == event["rid"])
+            if not cached["ready"]:
+                cached.pop("projection", None)
+            if schedule.get("stale") or time.monotonic() >= session.deadline or (limit and i >= limit):
+                result[key] = dict(cached, deferred=True, stale=True)
+                continue
+            try:
+                result[key] = snapshot(session, event, old)
+            except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
+                print("Broadcast unavailable", key, str(exc)[:120])
+                if getattr(getattr(exc, "response", None), "status_code", None) == 429:
+                    session.deadline = 0
+                result[key] = dict(cached, stale=True, deferred=False,
+                                   attempted=datetime.now(timezone.utc).isoformat(timespec="seconds"))
     return result

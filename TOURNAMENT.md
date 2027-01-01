@@ -13,7 +13,10 @@ later rounds of events already underway.
 The tournament menu and Upcoming calendar follow the current or next round
 advertised by the Lichess top broadcast index. The worker checks published
 pairings before the start time. This index covers a selection of broadcasts.
-Engine competitions are excluded from automatic forecasts. New forecasts appear
+The hosted worker checks up to ten additional rounds per build. It prioritizes
+published boards and imminent rounds while reserving a third of checks for
+the oldest attempts. Rate limits can reduce the batch. Deferred rounds show a
+queued status or the last check time. New forecasts appear
 on the first successful scheduled check after the pairing is visible there.
 
 Cracovia Group A uses an exported T0 forecast pack. Other broadcasts use an

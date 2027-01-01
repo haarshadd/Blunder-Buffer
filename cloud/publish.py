@@ -134,8 +134,8 @@ def publish():
     if not cache.exists():
         cache.write_text(json.dumps(dict(event=event,schedule=schedule),ensure_ascii=False),encoding="utf8")
     event["info"]["warnings"]=list(dict.fromkeys(event["info"]["warnings"]))
-    paired=pairings.collect(schedule,(previous or {}).get("paired",{}),exclude={TOUR})
-    print("Checked broadcasts",len(paired),"published draws",sum(e["ready"] for e in paired.values()))
+    paired=pairings.collect(schedule,(previous or {}).get("paired",{}),exclude={TOUR},limit=10)
+    print("Checked broadcasts",sum(not e.get("stale") for e in paired.values()),"of",len(paired),"published draws",sum(e["ready"] for e in paired.values()))
     write("schedule.json",dict(event=event,schedule=schedule,paired=paired))
     info=event["info"]
     games=event["games"]
