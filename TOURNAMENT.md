@@ -1,5 +1,25 @@
 # Blunder Buffer tournament guide
 
+## Public dashboard
+
+[GitHub Pages](https://haarshadd.github.io/Blunder-Buffer/) serves the last successful
+build independently of the local server. The Actions workflow checks public Lichess and
+ChessManager results at 07, 22, 37 and 52 minutes past each hour, UTC. Jobs can be delayed
+or skipped and scheduled jobs can be disabled after 60 days of repository inactivity.
+The Actions tab also supports a manual run. A provider outage leaves cached data marked
+with its observation time. The calendar distinguishes future tournament starts from
+later rounds of events already underway.
+
+Only Cracovia Group A has a forecast pack. Other calendar entries link to Lichess.
+Run `python -m cloud.export` **locally** with the trained models and project database
+to refresh the rounded White and draw probabilities for each ordered pair in this
+field. Review the resulting forecast JSON before committing. The build reads public
+inputs only and uses a temporary public standings cache. No model weights, historical
+feature tables, prediction ledger or credentials are required by the hosted worker.
+It recomputes projections with fixed matchup forecasts and new results. Run the
+local worker for opening updates, ledger resolution and learning. Hosted what-if
+picks filter the published trial sample, so rare combinations may have few matches.
+
 ## Start the local dashboard
 
 The dashboard starts its own monitor. With the local database and saved model

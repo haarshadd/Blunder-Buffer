@@ -3,16 +3,16 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Blunder Buffer · Tournament forecast</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101419;color:#eaf0f4;font:14px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;--line:#2a333e;--dim:#a1afbf;--mint:#65e4bf;--gold:#edbf79}
-header{border-bottom:1px solid var(--line);background:#141920}
+*{box-sizing:border-box}body{margin:0;background:#312e2b;color:#f4f2ed;font:14px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums;--line:#413e3b;--dim:#c1bdb8;--mint:#a2d462;--gold:#edbf79}
+header{border-bottom:1px solid var(--line);background:#262421}
 .wrap{width:min(1450px,94%);margin:auto}
 nav,.flex,.tools,.title,.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 nav{height:67px;font-size:19px;font-weight:650;letter-spacing:-.5px}
-.logo{background:var(--mint);width:34px;height:34px;text-align:center;color:#101419;font:27px/34px "Segoe UI Symbol";border-radius:9px}
+.logo{background:var(--mint);width:34px;height:34px;text-align:center;color:#312e2b;font:27px/34px "Segoe UI Symbol";border-radius:9px}
 nav span{font-size:13px;color:var(--dim);font-weight:400;letter-spacing:0;padding-left:18px;border-left:1px solid var(--line)}
-button,input,select{font:inherit;background:#1e2630;color:inherit;border:1px solid #35404d;border-radius:7px;padding:8px 12px;max-width:100%;cursor:pointer}
-input{cursor:text;background:#12171d}button:hover,select:hover{border-color:var(--mint)}button:disabled{opacity:.5;cursor:wait}
-button.primary{background:var(--mint);color:#0c2823;font-weight:700;border-color:transparent}
+button,input,select{font:inherit;background:#403d39;color:inherit;border:1px solid #514e48;border-radius:7px;padding:8px 12px;max-width:100%;cursor:pointer}
+input{cursor:text;background:#211f1c}button:hover,select:hover{border-color:var(--mint)}button:disabled{opacity:.5;cursor:wait}
+button.primary{background:var(--mint);color:#20300d;font-weight:700;border-color:transparent}
 .push{margin-left:auto}#event{font-size:13px;letter-spacing:0;max-width:min(90%,390px);text-overflow:ellipsis}
 .title{justify-content:space-between;margin:28px 0 21px}
 h1,h2,h3,p{margin:0}h1{letter-spacing:-1.15px;font-size:clamp(24px,2vw,33px);font-weight:620;line-height:1.3}h2{font-size:18px;letter-spacing:-.35px;font-weight:600}
@@ -20,36 +20,57 @@ h1,h2,h3,p{margin:0}h1{letter-spacing:-1.15px;font-size:clamp(24px,2vw,33px);fon
 .eyebrow{color:var(--mint);margin-bottom:7px}
 .dim,small,summary,details{color:var(--dim);font-size:13px}
 .tools{gap:8px}.tools select,.tools button{height:39px}
-.stats{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;margin-bottom:22px;background:linear-gradient(110deg,#1c3132,#192128 47%,#191f27);border-radius:12px;border:1px solid #303c46;padding:20px 0}
-.stats>div{padding:0 25px;border-left:1px solid #354049;min-width:0}.stats>div:first-child{border:0}
+.stats{display:grid;grid-template-columns:1.35fr 1fr 1fr 1fr;margin-bottom:22px;background:linear-gradient(110deg,#38432b,#292824 54%,#262421);border-radius:12px;border:1px solid #46453c;padding:20px 0}
+.stats>div{padding:0 25px;border-left:1px solid #4d5041;min-width:0}.stats>div:first-child{border:0}
 .big{font-size:27px;font-weight:600;letter-spacing:-.7px;line-height:1.45}.mint{color:var(--mint)}.gold{color:var(--gold)}
 .grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(340px,1fr);gap:20px;align-items:start}
-article,aside{background:#171d25;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+article,aside{background:#262421;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .top{padding:18px 20px;min-height:76px}.top input{width:170px;font-size:13px}
-.scroll{max-height:620px;overflow:auto;scrollbar-color:#3b4855 #151b22;scrollbar-width:thin}
+.scroll{max-height:620px;overflow:auto;scrollbar-color:#696562 #2c2927;scrollbar-width:thin}
 table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}
-th{position:sticky;top:0;z-index:1;background:#202833;cursor:pointer;letter-spacing:.55px}
-th,td{padding:12px 10px}td{border-bottom:1px solid #242d38}th:nth-child(2),td:nth-child(2){text-align:left}td:nth-child(2){font-weight:550}
+th{position:sticky;top:0;z-index:1;background:#393633;cursor:pointer;letter-spacing:.55px}
+th,td{padding:12px 10px}td{border-bottom:1px solid #393633}th:nth-child(2),td:nth-child(2){text-align:left}td:nth-child(2){font-weight:550}
 th:last-child,td:last-child{padding-right:20px}th:first-child,td:first-child{text-align:center;color:var(--dim);padding-left:15px}
 td.odds{width:24%;font-weight:600}.odds div{display:flex;align-items:center;gap:8px}.odds span{width:54px}
-.track{display:block;height:7px;background:#2a3641;border-radius:6px;flex:1;min-width:32px}.track i{display:block;height:100%;background:var(--mint);border-radius:6px}
-tr:hover{background:#202933}.tag{background:#27323e;padding:3px 6px;border-radius:4px;letter-spacing:.4px;font-size:10px}
+.track{display:block;height:7px;background:#46433f;border-radius:6px;flex:1;min-width:32px}.track i{display:block;height:100%;background:var(--mint);border-radius:6px}
+tr:hover{background:#34312e}.tag{background:#45413c;padding:3px 6px;border-radius:4px;letter-spacing:.4px;font-size:10px}
 .legend{font-size:12px;color:var(--dim);margin-top:10px;gap:16px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .game{padding:16px 20px;border-top:1px solid var(--line)}
 .pair{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;font-weight:600}.pair span:last-child{text-align:right}
 .strip{display:flex;height:7px;border-radius:6px;overflow:hidden;margin:11px 0 7px}
-.line{display:flex;justify-content:space-between;font-size:12px;color:#c1cedb}
+.line{display:flex;justify-content:space-between;font-size:12px;color:#ccc8bf}
 .choices{display:flex;gap:5px;margin-top:12px}.choices button{flex:1;padding:6px 2px;font-size:12px}
-.chosen{border-color:var(--mint);color:var(--mint);background:#163330}
+.chosen{border-color:var(--mint);color:var(--mint);background:#374829}
 #reset{font-size:12px;color:var(--mint)}.footer{border-top:1px solid var(--line);padding:12px 18px}.status{font-size:13px;margin-bottom:12px;color:var(--gold)}
 details{padding:18px 0 32px;max-width:960px}summary{cursor:pointer;font-weight:600}details p{margin-top:10px}
 [hidden]{display:none!important}
 @media(max-width:1080px){.grid{grid-template-columns:1fr}.scroll{max-height:510px}.stats>div{padding:0 14px}}
 @media(max-width:730px){.stats{grid-template-columns:1fr 1fr;row-gap:20px}.stats>div:nth-child(3){border:0}nav{height:auto;padding:14px 0}nav span{display:none}#event{width:100%;max-width:100%}.big{font-size:22px}.top input{width:125px}.title{margin-top:20px}.tools{font-size:12px}.grid{grid-template-columns:minmax(0,1fr)}.tools>*{padding:7px}.top{padding:15px}th,td{padding:10px 6px}}
+body{font-family:"Trebuchet MS","Segoe UI",sans-serif}nav{gap:15px}.logo{color:#fff;background:#779952;box-shadow:0 3px #537038}
+nav button{font-weight:700;font-size:14px;letter-spacing:0;border:0;background:none;color:var(--dim)}
+nav button.active{background:#3c4730;color:#b3e27c}
+button.primary{background:#81b64c;box-shadow:0 4px #537b2f;color:white;text-shadow:0 1px #486328}
+button.primary:hover{background:#95c960}.stats{position:relative;isolation:isolate;overflow:hidden}
+.stats:after{content:"";z-index:-1;position:absolute;top:0;left:0;width:36%;height:100%;background:repeating-conic-gradient(#b1d68416 0 25%,transparent 25% 50%) 0 0/52px 52px;mask-image:linear-gradient(to right,black,transparent)}
+article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
+#calendar{padding:30px 0}.fixture{display:flex;align-items:center;padding:18px 20px;gap:20px;background:#262421;margin:12px 0;border:1px solid var(--line)}
+.fixture strong{font-size:17px;line-height:1.3}.fixture p{margin-top:6px}.fixture a{color:var(--mint);text-decoration:none;font-weight:bold;white-space:nowrap}
+.date{display:grid;text-align:center;place-content:center;min-width:65px;height:68px;background:#3b4931;border-radius:6px;font-size:12px;text-transform:uppercase;font-weight:bold;color:#bee195}
+.date b{font-size:23px;line-height:1.1;color:white}.when{white-space:nowrap;font-size:16px;font-weight:bold;text-align:right}
+#next{color:#e0e8d5;background:#292824;width:100%;display:flex;align-items:center;gap:12px;margin-bottom:18px;text-align:left}
+#next strong{color:var(--mint);white-space:nowrap}#next span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){#event{max-width:260px}nav{height:auto;padding:12px 0}}
+@media(max-width:730px){nav{gap:8px}#event{display:none}nav button{font-size:13px;padding:7px 8px}.fixture{flex-wrap:wrap;gap:12px;padding:14px}.fixture .info{width:calc(100% - 80px)}.when{margin-left:0;text-align:left}.fixture a{margin-left:auto}#next{gap:6px;font-size:12px}.stats>div{padding:0 10px}.big{font-size:20px;overflow-wrap:anywhere}}
 </style>
-<header><nav class="wrap"><b class="logo">♞</b> Blunder Buffer <span>Tournament simulator</span><select class="push" id="event" aria-label="Tournament"></select></nav></header>
+<header><nav class="wrap"><b class="logo">♞</b> Blunder Buffer <button id="showBoard" class="active">Forecast</button><button id="showCalendar">Upcoming</button><select class="push" id="event" aria-label="Tournament"></select></nav></header>
 <main class="wrap">
-<div class="title"><div><div class="eyebrow" id="meta">Tournament forecast</div><h1 id="name">Reading the ledger…</h1></div>
+<section id="calendar" hidden>
+<div class="eyebrow">Lichess broadcasts</div>
+<div class="flex"><h1>Upcoming tournaments</h1><select id="kind" class="push" aria-label="Event type"><option value="Tournament">New tournaments</option><option value="Next round">Next rounds</option><option value="">All broadcasts</option></select>
+<input id="filter" type="search" placeholder="Search tournaments" aria-label="Search tournaments"></div>
+<p id="zone" class="dim"></p><div id="fixtures"></div></section>
+<section id="forecast">
+<div class="title"><div><div class="eyebrow" id="meta">Tournament forecast</div><h1 id="name">Loading forecasts…</h1></div>
 <div class="tools"><select id="horizon" aria-label="Forecast horizon"><option value="">Tournament finish</option></select>
 <select id="runs" aria-label="Simulation count"><option value="500">500 runs</option><option selected value="2000">2,000 runs</option><option value="10000">10,000 runs</option></select>
 <button class="primary" id="refresh">↻ Refresh forecast</button></div></div>
@@ -58,25 +79,26 @@ details{padding:18px 0 32px;max-width:960px}summary{cursor:pointer;font-weight:6
 <div id="warning" class="gold"></div>
 <div class="status" id="status" role="status"></div>
 <div id="body" hidden>
-<div class="stats" id="stats"></div>
+<div class="stats" id="stats"></div><button id="next" hidden></button>
 <div class="grid"><article>
 <div class="top flex"><h2>Projected standings</h2><input class="push" id="search" placeholder="Find a player" aria-label="Find a player"></div>
 <div class="scroll" id="list"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="footer dim" id="caption"></div></article>
 <aside><div class="top"><div class="flex"><h2>What if?</h2><span id="locked" class="tag"></span><button id="reset" class="push">Reset picks</button></div>
 <p class="dim">Pick a result to recalculate the standings.</p>
-<div class="legend"><span><i class="dot" style="background:#e3eaf4"></i>White</span><span><i class="dot" style="background:#eebf79"></i>Draw</span><span><i class="dot" style="background:#8295eb"></i>Black</span></div></div>
+<div class="legend"><span><i class="dot" style="background:#f3efdd"></i>White</span><span><i class="dot" style="background:#eebf79"></i>Draw</span><span><i class="dot" style="background:#8bab68"></i>Black</span></div></div>
 <div id="boards" class="scroll"></div>
 <div class="footer dim">Scenario picks stay out of the prediction ledger.</div></aside></div>
 <details><summary>How the forecast works · assumptions and coverage</summary>
 <p id="model"></p>
 <p>Published results count as 1, ½ or 0 points. Published ChessManager byes are included. Unreported absences and penalties cannot be inferred. Players with a board or a confirmed bye in the latest round enter future draws. An asterisk marks players absent from that draw. Broadcast coverage may differ from official standings.</p>
 <p>Swiss projections split score groups by rating, float the lowest seed, avoid rematches and balance colors. An odd field gives a full point to the lowest eligible player. The next published pairings supersede these estimates. Acceleration, arbiter exceptions and withdrawals are not predicted. Player form stays fixed.</p><p id="rules"></p><p>BHC1 drops one opponent score, BH sums opponents’ scores, SB weights those scores by game result, PS sums running points, DE compares complete head-to-head groups, WIN counts wins and BWG counts Black wins. Remaining ties use a seeded draw. Unplayed games use a self-score proxy. These values can differ from official arbiter calculations. Simulations use a fixed seed for comparisons.</p>
-<p>The dashboard follows the local monitor. In offline mode, refresh reads cached data only. Open boards use the first recorded opening forecast (T1), otherwise the pregame model (T0). Neither model evaluates the current board position.</p></details>
-</div></main>
+<p>The hosted worker checks public results on a schedule. The local dashboard can also use opening forecasts (T1). Neither model evaluates the current board position.</p></details>
+</div></section></main>
 <script>
 const $=id=>document.getElementById(id),esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-let events=[],data,locks={},sort='win',desc=true,busy=false,baseline=null;
+const hosted=false;
+let feed,schedule,events=[],data,locks={},sort='win',desc=true,busy=false,baseline=null;
 const pct=x=>x>0&&x<.001?'<0.1%':(100*x).toFixed(1)+'%',label=n=>n.split(',')[0];
 const fields=[['','№'],['name','Player'],['points','Pts'],['mean','Proj.'],['win','1st'],['podium','Top 3'],['top10','Top 10']];
 function table(){
@@ -95,9 +117,13 @@ function render(){
  $('horizon').innerHTML=(d.swiss&&d.available>d.round?'<option value="">Tournament finish</option>':'')+'<option value="'+d.round+'">Through round '+d.round+'</option>';
  $('horizon').value=d.rounds===d.round?String(d.round):'';
  let stats=[['Favorite',label(lead.name),pct(lead.win)+' chance of first'],['Published games',d.complete+' final',d.pending+' open games across rounds'],['Field',d.players.length+' players',d.active+' in latest draw'],['Simulation',d.runs.toLocaleString()+' runs','Through round '+d.rounds]];
- $('stats').innerHTML=stats.map(([a,b,c],i)=>'<div><div class="eyebrow" style="color:#a5b4c2">'+a+'</div><div class="big '+(i?'':'mint')+'">'+esc(b)+'</div><div class="dim">'+esc(c)+'</div></div>').join('');
- $('caption').textContent='Ledger snapshot · '+d.updated.slice(0,16).replace('T',' ')+' UTC'+(picked?' · Changes in percentage points':' · Proj. = average final points');
+ $('stats').innerHTML=stats.map(([a,b,c],i)=>'<div><div class="eyebrow" style="color:#cbc7bd">'+a+'</div><div class="big '+(i?'':'mint')+'">'+esc(b)+'</div><div class="dim">'+esc(c)+'</div></div>').join('');
+ $('caption').textContent='Forecast snapshot · '+d.updated.slice(0,16).replace('T',' ')+' UTC'+(picked?' · Changes in percentage points':' · Proj. = average final points');
  $('model').textContent='Future matchups use the deployed pregame model '+d.model+' with ratings and history available at the snapshot date.';
+ if(hosted){
+   $('model').textContent='Public snapshots use pregame matchup forecasts from '+d.asOf.slice(0,10)+'. Picks filter 10,000 published simulation trials. The matching count can be smaller than the selected sample size.';
+   if(picked)$('caption').textContent+=' · '+d.runs.toLocaleString()+' matching trials';
+ }
  $('locked').textContent=picked+' locked';
  $('rules').textContent=(d.official?'Organizer tie-break order':'Default tie-break order')+' · '+d.rules.join(' → ');
  $('coverage').textContent=(d.official?'ChessManager · standings through R'+d.verified:'Broadcast only')+' · '+d.byes.length+' byes';
@@ -109,24 +135,86 @@ function render(){
  let pick=locks[g.id]||'',p=g.p;
  let header='<div class="game"><div class="pair"><span>'+esc(g.white)+'</span><span class="tag">'+esc(g.eco||g.stage)+'</span><span>'+esc(g.black)+'</span></div>';
  if(g.result)return header+'<div class="dim" style="text-align:center">Final · '+({white:'1–0',draw:'½–½',black:'0–1'}[g.result])+'</div></div>';
- return header+'<div class="strip">'+[2,1,0].map(i=>'<div style="background:'+['#8295eb','#eebf79','#e3eaf4'][i]+';width:'+p[i]*100+'%"></div>').join('')+'</div><div class="line">'+[2,1,0].map(i=>'<span>'+pct(p[i])+'</span>').join('')+'</div><div class="choices">'+['','white','draw','black'].map((v,i)=>'<button data-board="'+index+'" data-pick="'+v+'" class="'+(pick===v?'chosen':'')+'">'+['Model','1–0','½–½','0–1'][i]+'</button>').join('')+'</div></div>'
+ return header+'<div class="strip">'+[2,1,0].map(i=>'<div style="background:'+['#8bab68','#eebf79','#f3efdd'][i]+';width:'+p[i]*100+'%"></div>').join('')+'</div><div class="line">'+[2,1,0].map(i=>'<span>'+pct(p[i])+'</span>').join('')+'</div><div class="choices">'+['','white','draw','black'].map((v,i)=>'<button data-board="'+index+'" data-pick="'+v+'" class="'+(pick===v?'chosen':'')+'">'+['Model','1–0','½–½','0–1'][i]+'</button>').join('')+'</div></div>'
  }).join('');
 }
 $('awards').onclick=()=>{$('awardList').hidden=!$('awardList').hidden};
+function calendar(){
+ if(!schedule)return;
+ const fmt=(start,opt)=>new Date(start).toLocaleString(undefined,opt);
+ const future=schedule.items.filter(e=>e.start>Date.now());
+ const soon=future.find(e=>e.kind==='Tournament');
+ $('next').hidden=!soon;
+ if(soon)$('next').innerHTML='<strong>Up next</strong><span>'+esc(soon.title)+'</span>'+esc(fmt(soon.start,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+' →';
+ $('zone').textContent='Local times · '+Intl.DateTimeFormat().resolvedOptions().timeZone+(schedule.stale?' · Cached schedule':'')+(schedule.updated?' · Updated '+new Date(schedule.updated).toLocaleString():'');
+ const rows=future.filter(e=>(!$('kind').value||e.kind===$('kind').value)&&[e.title,e.location,e.format,e.speed].join(' ').toLowerCase().includes($('filter').value.trim().toLowerCase()));
+ $('fixtures').innerHTML=rows.map(e=>'<div class="fixture"><div class="date">'+esc(fmt(e.start,{month:'short'}))+'<b>'+new Date(e.start).getDate()+'</b></div><div class="info"><strong>'+esc(e.title)+'</strong><p class="dim">'+esc([e.round,e.format,e.speed,e.location].filter(Boolean).join(' · '))+'</p></div><div class="when push">'+esc(fmt(e.start,{hour:'numeric',minute:'2-digit'}))+'<br><small>'+esc(fmt(e.start,{weekday:'long'}))+'</small></div><a href="https://lichess.org/broadcast/'+encodeURIComponent(e.id)+'" target="_blank" rel="noopener noreferrer">Lichess ↗</a></div>').join('')||'<p class="dim" style="padding:32px 0">No upcoming events match. Try All broadcasts or clear your search.</p>';
+}
+function view(up){
+ $('forecast').hidden=up;$('calendar').hidden=!up;
+ $('showCalendar').classList.toggle('active',up);$('showBoard').classList.toggle('active',!up);
+ if(up)calendar()
+}
+$('showCalendar').onclick=$('next').onclick=()=>view(true);
+$('showBoard').onclick=()=>view(false);
+$('kind').onchange=$('filter').oninput=calendar;
+async function getJson(file){
+ const r=await fetch(file,{cache:'no-cache'});if(!r.ok)throw Error('Could not fetch the latest snapshot. Try Refresh.');return r.json()
+}
+const samples=new Map();
+async function fromSite(opts){
+ const stem=opts.id+'-'+opts.section+(opts.rounds?'-round':'-final');
+ const key=stem+'?v='+encodeURIComponent(feed.generated);
+ if(!samples.has(key)){
+  const d=await getJson(stem+'.json?v='+encodeURIComponent(feed.generated));
+  samples.set(key,{d});
+ }
+ const cache=samples.get(key),d=cache.d;
+ const open=d.boards.filter(g=>!g.result);
+ const constraints=Object.entries(opts.locks).map(([id,pick])=>[open.findIndex(b=>b.id===id),['black','draw','white'].indexOf(pick)]);
+ if(constraints.some(([i])=>i<0))return {error:'stale'};
+ if(!constraints.length&&opts.runs===d.runs)return d;
+ if(!cache.bytes){
+  const response=await fetch(stem+'.bin?v='+encodeURIComponent(feed.generated));
+  if(!response.ok)throw Error('Could not fetch simulation samples');
+  cache.bytes=new Uint8Array(await response.arrayBuffer())
+ }
+ const n=d.order.length,stride=2*n+open.length,bytes=cache.bytes;
+ if(bytes.length!==stride*d.runs)throw Error('A new forecast arrived. Please refresh.');
+ const byName=new Map(d.players.map(p=>[p.name,p]));
+ const players=d.order.map(name=>({...byName.get(name),win:0,mean:0,podium:0,top10:0,rank:0}));
+ let count=0;
+ for(let r=0;r<d.runs&&count<opts.runs;r++){
+   const off=r*stride;
+   if(constraints.some(([i,y])=>bytes[off+2*n+i]!==y))continue;
+   count++;
+   for(let i=0;i<n;i++){
+    const p=players[i],rank=bytes[off+i];p.rank+=rank;p.mean+=bytes[off+n+i]/2;p.win+=rank===1;p.podium+=rank<=3;p.top10+=rank<=10;
+   }
+ }
+ if(!count)throw Error('No simulated finishes match those picks. Unlock a board and try again.');
+ for(const p of players)for(const field of ['win','mean','rank','podium','top10'])p[field]/=count;
+ players.sort((a,b)=>b.win-a.win||b.mean-a.mean);
+ return {...d,runs:count,players}
+}
+async function predict(opts){
+ if(hosted)return fromSite(opts);
+ const response=await fetch('/forecast?options='+encodeURIComponent(JSON.stringify(opts)));
+ return response.json()
+}
 async function run(next=locks){
  if(busy)return;
  busy=true;for(const el of document.querySelectorAll('select,button'))el.disabled=true;$('status').textContent='Simulating matchups…';
  const e=events[$('event').selectedIndex],opts={id:e.id,section:e.section,runs:+$('runs').value,rounds:+$('horizon').value||null,locks:next};
  try{
- const res=await fetch('/forecast?options='+encodeURIComponent(JSON.stringify(opts))),d=await res.json();
+ const d=await predict(opts);
  if(d.error&&Object.keys(next).length&&d.error.includes('stale')){
    $('warning').textContent='Official results changed. Scenario cleared.';
    busy=false;return await run({});
  }
  if(d.error)throw Error(d.error);
  if(Object.keys(next).length&&data&&data.updated!==d.updated){
-   const plain=await fetch('/forecast?options='+encodeURIComponent(JSON.stringify({...opts,locks:{}})));
-   const original=await plain.json();
+   const original=await predict({...opts,locks:{}});
    if(original.players)baseline=Object.fromEntries(original.players.map(p=>[p.name,p.win]));
  }
  locks=next;data=d;if(!Object.keys(locks).length)baseline=Object.fromEntries(d.players.map(p=>[p.name,p.win]));
@@ -136,7 +224,7 @@ async function run(next=locks){
 }
 $('boards').onclick=e=>{const b=e.target.dataset;if(!b.board)return;let next={...locks},id=data.boards[b.board].id;if(b.pick)next[id]=b.pick;else delete next[id];run(next)};
 $('cols').onclick=e=>{let k=e.target.dataset.key;if(!k)return;desc=k===sort?!desc:k!=='name';sort=k;table()};
-$('reset').onclick=()=>run({});$('refresh').onclick=()=>run();
+$('reset').onclick=()=>run({});$('refresh').onclick=()=>hosted?refreshSite(true):run();
 $('search').oninput=()=>{table();$('list').scrollTop=0};
 $('runs').onchange=$('horizon').onchange=()=>run({});
 $('event').onchange=()=>{$('horizon').value='';$('search').value='';run({})};
@@ -151,7 +239,29 @@ async function monitor(){
  if(!busy&&state?.last&&stamp!==state.last){stamp=state.last;if(data)await run()}
  }catch{$('connection').textContent='Disconnected · retrying';$('connection').className='gold'}
 }
-fetch('/events').then(r=>r.json()).then(x=>{events=x;if(!x.length){$('name').textContent='Waiting for published boards';$('status').textContent='Use --watch with a broadcast ID to import the first event.';$('refresh').disabled=true;return}
-$('event').innerHTML=x.map(e=>'<option>'+esc(e.title)+'</option>').join('');run({})}).catch(err=>$('status').textContent=err.message).finally(monitor);
-setInterval(monitor,15000);
+function setEvents(list){
+ events=list;$('event').innerHTML=events.map(e=>'<option>'+esc(e.title)+'</option>').join('');
+ if(!events.length){$('name').textContent='Waiting for published boards';$('refresh').disabled=true}
+}
+async function refreshSite(force=false){
+ try{
+  const incoming=await getJson('feed.json?t='+Math.floor(Date.now()/60000));
+  const changed=!feed||feed.generated!==incoming.generated;
+  if(busy)return;
+  feed=incoming;schedule=feed.schedule;calendar();
+  if(!events.length)setEvents(feed.events);
+  const late=Date.now()-Date.parse(feed.updated)>3600000;
+  $('connection').textContent=(late?'Last available results':'Scheduled updates')+' · '+new Date(feed.updated).toLocaleString();
+  $('connection').className=late?'gold':'mint';
+  if(changed||force){samples.clear();await run()}
+ }catch(err){$('status').textContent=err.message}
+}
+if(hosted){
+ $('runs').value='10000';refreshSite();setInterval(refreshSite,120000)
+}else{
+ const upcoming=()=>getJson('/upcoming').then(x=>{schedule=x;calendar()}).catch(()=>$('zone').textContent='Schedule unavailable');
+ upcoming();setInterval(upcoming,300000);
+ getJson('/events').then(x=>{setEvents(x);if(events.length)run({})}).catch(err=>$('status').textContent=err.message).finally(monitor);
+ setInterval(monitor,15000);
+}
 </script></html>

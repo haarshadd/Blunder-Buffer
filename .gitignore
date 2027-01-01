@@ -25,3 +25,4 @@ venv/
 env/
 .env
 test312/
+_site/

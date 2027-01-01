@@ -100,7 +100,7 @@ def matchup_matrix(db, names, ratings, day, model_path):
     return p.reshape(len(names),len(names),3)
 
 
-def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None):
+def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None,export=None):
     """Play known boards first and never sample an already confirmed result."""
     rng = np.random.default_rng(seed)
     info = info or dict(byes=[],rules=[],points={},completed=0,warnings=[])
@@ -129,6 +129,7 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None)
     actual = np.zeros(n)
     count = np.zeros(n,dtype=int)
     boards = []
+    outcomes = []
     row = np.arange(runs)
     def sample(p,u):
         return ((u>=p[...,0]).astype(float)+(u>=p[...,0]+p[...,1]).astype(float))/2
@@ -165,6 +166,8 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None)
             if p.shape!=(3,) or not np.isfinite(p).all() or min(p)<0 or abs(sum(p)-1)>1e-4:
                 raise ValueError("Invalid model probabilities")
             value={"white":1,"draw":.5,"black":0}[result] if result else sample(p,u)
+            if export is not None and not g["result"]:
+                outcomes.append(np.asarray(value*2,dtype=np.uint8))
             if g["result"]:
                 actual[w]+=value
                 actual[b]+=1-value
@@ -201,6 +204,9 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None)
         progressive+=points
     rules=info["rules"] or list(swiss.RULES[:3])
     ranks=swiss.rank(points,opponents,results,black_wins,progressive,rules,rng,voluntary)
+    if export is not None:
+        # Per-trial samples let a static client condition estimates on selected results.
+        export(np.column_stack([ranks,points*2,*outcomes]).astype("uint8"),names)
     players = [dict(name=name,points=float(actual[i]),games=int(count[i]),active=i in active,
                     mean=float(points[:,i].mean()),win=float(np.mean(ranks[:,i]==1)),
                     podium=float(np.mean(ranks[:,i]<=3)),top10=float(np.mean(ranks[:,i]<=10)),
@@ -212,7 +218,7 @@ def simulate(games,names,probs,runs,rounds,locks,seed=42,info=None,ratings=None)
                 complete=len(games)-len(pending),pending=len(pending),active=len(active))
 
 
-def forecast(db,tournament,section,runs=2000,locks=None,rounds=None):
+def forecast(db,tournament,section,runs=2000,locks=None,rounds=None,export=None):
     from core.registry import active_model
     games = load_games(db,tournament,section)
     info = official.reconcile(db,tournament,section,games)
@@ -231,7 +237,7 @@ def forecast(db,tournament,section,runs=2000,locks=None,rounds=None):
     swiss = "swiss" in (games[-1]["format"] or "").lower()
     last = games[-1]["round_no"]
     horizon = rounds or (games[-1]["rounds"] if swiss else last)
-    data = simulate(games,names,matrix,runs,horizon,locks or {},info=info,ratings=ratings)
+    data = simulate(games,names,matrix,runs,horizon,locks or {},info=info,ratings=ratings,export=export)
     data.update(updated=updated,title=games[-1]["title"],format=games[-1]["format"],
                 model=version,available=games[-1]["rounds"],swiss=swiss)
     return data

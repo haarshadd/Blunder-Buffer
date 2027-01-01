@@ -1,5 +1,7 @@
 # Blunder Buffer
 
+[Public tournament forecasts and upcoming broadcasts](https://haarshadd.github.io/Blunder-Buffer/)
+
 [Run the tournament dashboard and live monitor](TOURNAMENT.md) · [Example live ledger snapshot](Cracovia-R5-live.md)
 
 **A self-improving, auditable probabilistic forecasting engine for chess — built to learn from its mistakes without blindly replacing a reliable model.**

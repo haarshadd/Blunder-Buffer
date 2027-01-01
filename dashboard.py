@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
 from live.monitor import Monitor
+from live.schedule import upcoming
 from live.tournament import forecast, tournaments
 from live.features_live import DB_PATH
 
@@ -33,6 +34,8 @@ class Dashboard(BaseHTTPRequestHandler):
         try:
             if url.path=="/":
                 return self.send_body((ROOT/"live/dashboard.html").read_bytes(),"text/html")
+            if url.path=="/upcoming":
+                return self.send_body({"items":[],"stale":True} if self.server.offline else upcoming())
             if url.path=="/status":
                 return self.send_body({m.tournament+":"+m.section:m.state for m in self.server.monitors})
             if url.path=="/events":
@@ -62,6 +65,7 @@ if __name__=="__main__":
     parser.add_argument("--interval",type=int,default=60)
     args=parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",args.port),Dashboard) as server:
+        server.offline=args.offline
         server.db=Path(args.db_path).resolve(strict=True)
         targets = ([(t,"open") for t in args.watch] if args.watch else
                    [(e["id"],e["section"]) for e in tournaments(server.db)])
