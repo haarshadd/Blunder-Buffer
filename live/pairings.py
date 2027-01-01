@@ -132,6 +132,30 @@ def candidates(payload):
     return list(found.values())
 
 
+class BroadcastSession(requests.Session):
+    """Pace public round checks and honor Lichess cooldowns across the whole batch."""
+    def __init__(self):
+        super().__init__()
+        self.retries = 3
+        self.deadline = time.monotonic() + 380
+        self.headers["User-Agent"] = "BlunderBuffer/1.0 (+https://github.com/haarshadd/Blunder-Buffer)"
+
+    def get(self, url, **kwargs):
+        delay = 4
+        while time.monotonic() + delay < self.deadline:
+            time.sleep(delay)
+            response = super().get(url, **kwargs)
+            if response.status_code != 429:
+                return response
+            retry = response.headers.get("Retry-After", "")
+            delay = max(65, int(retry) if retry.isdecimal() else 0)
+            if not self.retries or time.monotonic() + delay >= self.deadline:
+                return response
+            print("Pausing Lichess requests for", delay, "seconds")
+            self.retries -= 1
+        raise requests.Timeout("Broadcast batch deadline reached")
+
+
 def fetch(session, key, rid):
     response = session.get("https://lichess.org/api/broadcast/-/-/" + rid, timeout=8)
     response.raise_for_status()
@@ -174,21 +198,24 @@ def snapshot(session, event, old):
 
 def collect(schedule, previous, exclude=()):
     result = {}
-    deadline = time.monotonic() + 180
-    with requests.Session() as session:
-        session.headers["User-Agent"] = "BlunderBuffer/1.0 (+https://github.com/haarshadd/Blunder-Buffer)"
-        for event in schedule.get("broadcasts", []):
+    def priority(event):
+        cached = previous.get(event["id"], {})
+        return (not cached.get("ready"), bool(cached.get("updated") and not cached.get("stale")),
+                event.get("start") or 0)
+
+    with BroadcastSession() as session:
+        for event in sorted(schedule.get("broadcasts", []), key=priority):
             key = event["id"]
             if key in exclude:
                 continue
             old = previous.get(key, {})
-            if not schedule.get("stale") and time.monotonic() < deadline:
+            if not schedule.get("stale") and time.monotonic() < session.deadline:
                 try:
                     result[key] = snapshot(session, event, old)
                     continue
                 except (requests.RequestException, ValueError, KeyError, TypeError) as exc:
                     print("Broadcast unavailable", key, str(exc)[:120])
                     if getattr(getattr(exc, "response", None), "status_code", None) == 429:
-                        deadline = 0
+                        session.deadline = 0
             result[key] = dict(old or dict(event, rounds=[], ready=False), stale=True)
     return result

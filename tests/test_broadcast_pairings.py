@@ -76,3 +76,15 @@ def test_rate_limit_stops_requests_and_preserves_cached_forecasts(monkeypatch):
     assert fetch.call_count == 1
     assert data[first["id"]]["stale"] and data[first["id"]]["ready"]
     assert data[second["id"]]["stale"] and not data[second["id"]]["ready"]
+
+
+def test_pacing_and_retry_after(monkeypatch):
+    pause = Mock()
+    busy = Mock(status_code=429, headers={"Retry-After": "90"})
+    success = Mock(status_code=200)
+    get = Mock(side_effect=[busy, success])
+    monkeypatch.setattr(requests.Session, "get", get)
+    monkeypatch.setattr(p.time, "sleep", pause)
+    with p.BroadcastSession() as session:
+        assert session.get("https://lichess.org/") is success
+    assert [c.args[0] for c in pause.call_args_list] == [4, 90]
