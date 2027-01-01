@@ -84,8 +84,8 @@ article,aside,.stats,.fixture{box-shadow:0 3px 0 #211f1d;border-radius:9px}
 <div class="top flex"><h2>Projected standings</h2><input class="push" id="search" placeholder="Find a player" aria-label="Find a player"></div>
 <div class="scroll" id="list"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
 <div class="footer dim" id="caption"></div></article>
-<aside><div class="top"><div class="flex"><h2>What if?</h2><span id="locked" class="tag"></span><button id="reset" class="push">Reset picks</button></div>
-<p class="dim">Pick a result to recalculate the standings.</p>
+<aside><div class="top"><div class="flex"><h2 id="boardTitle">What if?</h2><span id="locked" class="tag"></span><button id="reset" class="push">Reset picks</button></div>
+<p class="dim" id="boardHint">Pick a result to recalculate the standings.</p>
 <div class="legend"><span><i class="dot" style="background:#f3efdd"></i>White</span><span><i class="dot" style="background:#eebf79"></i>Draw</span><span><i class="dot" style="background:#8bab68"></i>Black</span></div></div>
 <div id="boards" class="scroll"></div>
 <div class="footer dim">Scenario picks stay out of the prediction ledger.</div></aside></div>
@@ -124,6 +124,9 @@ function render(){
    $('model').textContent='Public snapshots use pregame matchup forecasts from '+d.asOf.slice(0,10)+'. Picks filter 10,000 published simulation trials. The matching count can be smaller than the selected sample size.';
    if(picked)$('caption').textContent+=' · '+d.runs.toLocaleString()+' matching trials';
  }
+ $('boardTitle').textContent=d.pending?'What if?':'Round '+d.round+' results';
+ $('boardHint').textContent=d.pending?'Pick a result to recalculate the standings.':'All published games are complete.';
+ for(const el of [$('locked'),$('reset'),document.querySelector('.legend')])el.hidden=!d.pending;
  $('locked').textContent=picked+' locked';
  $('rules').textContent=(d.official?'Organizer tie-break order':'Default tie-break order')+' · '+d.rules.join(' → ');
  $('coverage').textContent=(d.official?'ChessManager · standings through R'+d.verified:'Broadcast only')+' · '+d.byes.length+' byes';
@@ -250,7 +253,7 @@ async function refreshSite(force=false){
   if(busy)return;
   feed=incoming;schedule=feed.schedule;calendar();
   if(!events.length)setEvents(feed.events);
-  const late=Date.now()-Date.parse(feed.updated)>3600000;
+  const late=feed.cached||Date.now()-Date.parse(feed.updated)>3600000;
   $('connection').textContent=(late?'Last available results':'Scheduled updates')+' · '+new Date(feed.updated).toLocaleString();
   $('connection').className=late?'gold':'mint';
   if(changed||force){samples.clear();await run()}

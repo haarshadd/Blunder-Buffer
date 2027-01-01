@@ -71,7 +71,7 @@ def parse_results(html):
     raise ValueError("No published standings found")
 
 
-def sync(db, tournament, section, link, through):
+def sync(db, tournament, section, link, through, *, start=1):
     match = re.search(r"chessmanager\.com/[^/]+/tournaments/(\d+)",link or "")
     if not match:
         return
@@ -91,7 +91,7 @@ def sync(db, tournament, section, link, through):
         if completed:
             points,rules = parse_results(response.content)
             store(0,dict(points=points,rules=rules,completed=int(completed[1])))
-        for number in range(1,through+1):
+        for number in range(start,through+1):
             if number < through and completed and number <= int(completed[1]) and con.execute("""
                 SELECT 1 FROM tournament_official WHERE tournament=? AND section=? AND number=?
                 AND fetched > ? AND source=? AND NOT EXISTS (SELECT 1 FROM json_each(payload) WHERE json_extract(value,'$.black') IS NOT NULL AND json_extract(value,'$.result') IS NULL)""",(tournament,section,number,

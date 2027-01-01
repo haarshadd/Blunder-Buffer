@@ -22,33 +22,70 @@ def write(file, value):
     (SITE/file).write_text(json.dumps(value,allow_nan=False,separators=(",",":")),encoding="utf8")
 
 
-def fetch_event():
+def request_with_retry(fetch):
+    for attempt in range(2):
+        try:
+            return fetch()
+        except requests.RequestException as exc:
+            code=exc.response.status_code if exc.response is not None else None
+            print("Public feed request failed",code,str(exc)[:200])
+            if attempt or (code and code<500 and code!=429):
+                raise
+            time.sleep(65 if code==429 else 4)
+
+
+def fetch_event(previous):
     adapter=LichessBroadcastAdapter(TOUR)
+    adapter.session.headers["User-Agent"]="BlunderBuffer/1.0 (+https://github.com/haarshadd/Blunder-Buffer)"
     try:
-        rounds=adapter.schedule()
+        rounds=request_with_retry(adapter.schedule)
         games=[]
+        cached=previous["games"] if previous else []
+        fixed=0
         for i,r in enumerate(rounds,1):
             if not (r.get("ongoing") or r.get("finished") or r.get("startedAt")
                     or (r.get("startsAt") or float("inf"))<=time.time()*1000):
                 continue
-            events=adapter.fetch_events(i)
-            if not events:
-                raise ValueError(f"Round {i} has no usable boards")
-            games.extend(dict(game_id=e.event_id,white=e.white,black=e.black,
-                              white_rating=e.white_rating,black_rating=e.black_rating,
-                              result=e.result,round_no=i,stage=None,opening=e.eco,probs=None)
-                         for e in events if e.status!="cancelled")
-        last=max(g["round_no"] for g in games)
-        link=adapter.tour.get("info",{}).get("standings","")
-        with tempfile.TemporaryDirectory() as tmp:
-            db=Path(tmp)/"public-scores.db"
+            known=[g.copy() for g in cached if g["round_no"]==i]
+            if r.get("finished") and known and all(g["result"] for g in known):
+                games.extend(known)
+                fixed=i
+                continue
             try:
-                chessmanager.sync(db,TOUR,"open",link,last)
-            except (requests.RequestException,ValueError):
-                print("Official round sheets incomplete")
-            info=official.reconcile(db,TOUR,"open",games)
-        if not info["byes"] and last>=5:
-            raise ValueError("Incomplete official bye coverage")
+                events=request_with_retry(lambda:adapter.fetch_events(i))
+                confirmed={g["game_id"]:g["result"] for g in known}
+                current=[dict(game_id=e.event_id,white=e.white,black=e.black,
+                              white_rating=e.white_rating,black_rating=e.black_rating,
+                              result=e.result or confirmed.get(e.event_id),round_no=i,
+                              stage=None,opening=e.eco,probs=None)
+                         for e in events if e.status!="cancelled"]
+                games.extend(current or known)
+            except requests.RequestException:
+                games.extend(known)
+                print("Checking organizer results for round",i)
+        last=max(i for i,r in enumerate(rounds,1) if r.get("ongoing") or r.get("finished")
+                 or r.get("startedAt") or (r.get("startsAt") or float("inf"))<=time.time()*1000)
+        link=adapter.tour.get("info",{}).get("standings","")
+        if not games:
+            raise ValueError("No boards")
+        if fixed==last:
+            info=dict(previous["info"],warnings=[])
+        else:
+            with tempfile.TemporaryDirectory() as tmp:
+                db=Path(tmp)/"public-scores.db"
+                try:
+                    chessmanager.sync(db,TOUR,"open",link,last,start=fixed+1)
+                    info=official.reconcile(db,TOUR,"open",games)
+                    if previous:
+                        info["byes"].extend(b for b in previous["info"]["byes"] if b[0]<=fixed)
+                except (requests.RequestException,ValueError) as exc:
+                    print("Official round sheets incomplete",str(exc)[:180])
+                    if not previous:
+                        raise
+                    info=dict(previous["info"],warnings=["Using cached bye awards."])
+        if max(g["round_no"] for g in games)<last:
+            raise ValueError("Waiting for the next round draw")
+        print("Verified schedule",len(rounds),"rounds, through",last,"with",len(games),"boards")
         return dict(games=games,info=info,title=adapter.tour["name"],
                     format=adapter.tour["info"]["format"],rounds=len(rounds),
                     updated=datetime.now(timezone.utc).isoformat(timespec="seconds"))
@@ -84,11 +121,11 @@ def publish():
     except (requests.RequestException,ValueError,KeyError):
         pass
     try:
-        event=fetch_event()
+        event=fetch_event(fallback["event"] if fallback else None)
     except (requests.RequestException,ValueError) as exc:
         if not fallback:
             raise
-        print("Using last public standings:",type(exc).__name__)
+        print("Using last public standings:",str(exc)[:200])
         event=fallback["event"]
         event["info"]["warnings"].append("Broadcast unavailable. Showing the last saved forecast.")
     if schedule.get("stale") and fallback:
@@ -120,7 +157,7 @@ def publish():
     render("final",event["rounds"])
     if last!=event["rounds"]:
         render("round",last)
-    write("feed.json",dict(events=[dict(id=TOUR,section="open",title=event["title"])],
+    write("feed.json",dict(cached=any("saved forecast" in w for w in info["warnings"]),events=[dict(id=TOUR,section="open",title=event["title"])],
                             schedule=schedule,updated=event["updated"],
                             generated=datetime.now(timezone.utc).isoformat(timespec="seconds")))
 
